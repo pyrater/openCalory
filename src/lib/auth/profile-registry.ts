@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ProfileSummary } from './profile-contract';
+import { PROFILE_KEY_MIN_LENGTH, type ProfileSummary } from './profile-contract';
 function ownerKey(): string { return process.env.PROFILE_MASTER_KEY?.trim() ?? ''; }
 export function ownerDatabasePath(): string {
   const raw=process.env.TURSO_DATABASE_URL?.trim()||process.env.DATABASE_URL?.trim()||'file:./opencalory.db';
@@ -38,7 +38,7 @@ function passwordMatches(value: string, stored: string): boolean {
   return Boolean(salt && digest && same(saltHash(value, salt), digest));
 }
 function validKey(value: string): boolean { return Boolean(value.trim()) && value.length <= 256; }
-export function isMasterConfigured(): boolean { return ownerKey().length >= 32; }
+export function isMasterConfigured(): boolean { const key = ownerKey(); return validKey(key) && key.length >= PROFILE_KEY_MIN_LENGTH; }
 export function verifyMasterKey(value: string): boolean { return isMasterConfigured() && validKey(value) && same(value.trim(), ownerKey()); }
 const summary=(row:Record<string,unknown>):ProfileSummary=>({id:String(row.id),name:String(row.name),isOwner:Number(row.owner)===1});
 export function isProfileMode(): boolean {
@@ -89,7 +89,7 @@ export function hasProfileShortcut(id: string): boolean {
 export function renameProfile(id:string,name:string):void{const conn=db();try{conn.prepare('UPDATE profiles SET name=? WHERE id=? AND active=1').run(name.trim(),id);}finally{conn.close();}}
 export function rotateShortcut(id:string):string{const token=crypto.randomBytes(32).toString('base64url'),conn=db();try{conn.prepare('UPDATE profiles SET shortcut_hash=? WHERE id=? AND active=1').run(tokenHash(token),id);return token;}finally{conn.close();}}
 export function rotatePassphrase(id: string, current: string, next: string): boolean {
-  if (!authenticateProfile(current, id) || !validKey(next) || next.trim().length < 12 || verifyMasterKey(next) || authenticateProfile(next)) return false;
+  if (!authenticateProfile(current, id) || !validKey(next) || next.trim().length < PROFILE_KEY_MIN_LENGTH || verifyMasterKey(next) || authenticateProfile(next)) return false;
   const conn = db();
   try {
     conn.exec('BEGIN IMMEDIATE');

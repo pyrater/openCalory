@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { notifyProfileSessionChanged } from '@/lib/auth/profile-client';
+import { PROFILE_KEY_MIN_LENGTH } from '@/lib/auth/profile-contract';
 
 const inputClass = 'h-10 w-full rounded-xl border border-border/60 bg-surface-sub px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 const submitClass = 'touch-target h-10 w-full rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50';
@@ -71,7 +72,7 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
           )}
           <label className="block space-y-1 text-sm">
             <span>{adding ? 'New profile unlock key' : 'Profile unlock key'}</span>
-            <input className={inputClass} name="passphrase" type="password" minLength={adding ? 12 : undefined} maxLength={256} autoComplete={adding ? 'new-password' : 'current-password'} required disabled={busy} />
+            <input className={inputClass} name="passphrase" type="password" minLength={adding ? PROFILE_KEY_MIN_LENGTH : undefined} maxLength={256} autoComplete={adding ? 'new-password' : 'current-password'} required disabled={busy} />
           </label>
           {adding && (
             <label className="block space-y-1 text-sm">

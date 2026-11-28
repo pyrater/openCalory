@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
+import { PROFILE_KEY_MIN_LENGTH } from '@/lib/auth/profile-contract';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
 import { authenticateProfile, checkRateLimit, createProfile, disableProfile, isProfileMode, renameProfile, rotatePassphrase, rotateShortcut, verifyMasterKey } from '@/lib/auth/profile-registry';
 import { deleteProfileDatabase } from '@/lib/db/server-db';
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   checkRateLimit(scope, 'reset');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const key = typeof body.passphrase === 'string' ? body.passphrase.trim() : '';
-  if (!name || name.length > 60 || key.length < 12 || key.length > 256) return out({ ok: false, error: 'Use a name up to 60 characters and an unlock key of 12–256 characters.' }, 400);
+  if (!name || name.length > 60 || key.length < PROFILE_KEY_MIN_LENGTH || key.length > 256) return out({ ok: false, error: `Use a name up to 60 characters and an unlock key of ${PROFILE_KEY_MIN_LENGTH}–256 characters.` }, 400);
   if (verifyMasterKey(key) || authenticateProfile(key)) return out({ ok: false, error: 'Choose a different unlock key.' }, 409);
   return out({ ok: true, profile: createProfile(name, key) }, 201);
 }
@@ -55,7 +56,7 @@ export async function PATCH(request: Request) {
     if (!checkRateLimit(scope, 'check')) return out({ ok: false, error: 'Too many attempts. Try again later.' }, 429);
     if (!rotatePassphrase(profile.id, body.passphrase, body.newPassphrase)) {
       checkRateLimit(scope, 'fail');
-      return out({ ok: false, error: 'Incorrect current key or unavailable new key. Use at least 12 characters.' }, 400);
+      return out({ ok: false, error: `Incorrect current key or unavailable new key. Use at least ${PROFILE_KEY_MIN_LENGTH} characters.` }, 400);
     }
     checkRateLimit(scope, 'reset');
     return out({ ok: true });

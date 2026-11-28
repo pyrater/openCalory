@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { POST as login, DELETE as logout } from '@/app/api/auth/sync-session/route';
+import { GET as status, POST as login, DELETE as logout } from '@/app/api/auth/sync-session/route';
 import { POST as add, PATCH as change, DELETE as remove } from '@/app/api/auth/profiles/route';
 import { GET as read, POST as sync } from '@/app/api/db/sync/route';
 import { GET as shortcut } from '@/app/api/weight/latest/route';
@@ -36,6 +36,30 @@ it('accepts only the configured HTTPS browser origin behind a reverse proxy', as
   const session = { ...headers, Cookie: response.headers.get('set-cookie')!.split(';')[0], [PROFILE_HEADER]: 'owner' };
   expect((await change(request('/api/auth/profiles', 'PATCH', session, { name: 'New name' }))).status).toBe(200);
   expect((await logout(request('/api/auth/sync-session', 'DELETE', session))).status).toBe(200);
+});
+
+it('accepts distinct four-digit master and profile keys for enrollment and rotation', async () => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openCalory-pin-'));
+  vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'opencalory.db')}`);
+  vi.stubEnv('PROFILE_MASTER_KEY', '0794');
+  vi.stubEnv('SYNC_ACCESS_KEY', 'fixture-owner-key');
+  const authPath = '/api/auth/sync-session';
+  const profilesPath = '/api/auth/profiles';
+  expect((await status(request(authPath, 'GET')).json()).profileManagementEnabled).toBe(true);
+  const enrollment = { name: 'Fixture Member', masterKey: '0794', passphrase: '0268' };
+  expect((await add(request(profilesPath, 'POST', {}, { ...enrollment, passphrase: '268' }))).status).toBe(400);
+  expect((await add(request(profilesPath, 'POST', {}, { ...enrollment, passphrase: enrollment.masterKey }))).status).toBe(409);
+  expect((await add(request(profilesPath, 'POST', {}, enrollment))).status).toBe(201);
+  expect((await login(request(authPath, 'POST', {}, { passphrase: enrollment.masterKey }))).status).toBe(401);
+  const response = await login(request(authPath, 'POST', {}, { passphrase: enrollment.passphrase }));
+  expect(response.status).toBe(200);
+  const { profile } = await response.json();
+  const session = { Cookie: response.headers.get('set-cookie')!.split(';')[0], [PROFILE_HEADER]: profile.id };
+  const rotation = { passphrase: enrollment.passphrase, newPassphrase: '0429' };
+  expect((await change(request(profilesPath, 'PATCH', session, rotation))).status).toBe(200);
+  const updated = await login(request(authPath, 'POST', {}, { passphrase: rotation.newPassphrase }));
+  expect(updated.status).toBe(200);
+  expect((await updated.json()).profile.id).toBe(profile.id);
 });
 
 it('keeps owner and member sync, shortcut credentials, and deletion isolated', async () => {
