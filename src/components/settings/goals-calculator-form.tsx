@@ -37,6 +37,8 @@ import type {
   WeekdayKey,
 } from '@/types/nutrition';
 
+const KG_TO_LB = 2.2046226218;
+
 const GOAL_RATE_PRESETS = [
   { value: -500, label: '-500' },
   { value: -250, label: '-250' },
@@ -472,7 +474,7 @@ export function GoalsCalculatorForm() {
             </span>
             {!hasSavedGoals && targetMode === 'calculator' && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-card text-muted-foreground border border-border/60">
-                Unsaved Â· Dashboard is on {activeTargets.calories.toLocaleString()} kcal default
+                Unsaved · Dashboard is on {activeTargets.calories.toLocaleString()} kcal default
               </span>
             )}
             {hasSavedGoals && lastCheckInAt && (
@@ -683,7 +685,7 @@ export function GoalsCalculatorForm() {
                 />
                 {touched.age && (age < 12 || age > 120) && (
                   <p className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Typical adult range: 12â€“120 years.
+                    Typical adult range: 12–120 years.
                   </p>
                 )}
               </div>
@@ -693,19 +695,26 @@ export function GoalsCalculatorForm() {
                   htmlFor="goals-weight"
                   className="block text-xs font-medium text-muted-foreground mb-1.5"
                 >
-                  Weight (kg)
+                  {`Weight (${weightUnit})`}
                 </label>
                 <input
                   id="goals-weight"
-                  aria-label="Weight"
                   type="number"
-                  step="0.5"
-                  min={30}
-                  max={300}
-                  value={weightKg || ''}
-                  onChange={(e) =>
-                    setWeightKg(Math.max(1, parseFloat(e.target.value) || 0))
-                  }
+                  step="any"
+                  min={weightUnit === 'kg' ? 30 : 66.1}
+                  max={weightUnit === 'kg' ? 300 : 661.4}
+                  value={weightKg ? Number((weightUnit === 'lb' ? weightKg * KG_TO_LB : weightKg).toFixed(1)) : ''}
+                  onChange={(e) => {
+                    const displayedWeight = parseFloat(e.target.value) || 0;
+                    setWeightKg(
+                      Math.max(
+                        1,
+                        weightUnit === 'kg'
+                          ? displayedWeight
+                          : displayedWeight / KG_TO_LB,
+                      ),
+                    );
+                  }}
                   onBlur={() =>
                     setTouched((prev) => ({ ...prev, weightKg: true }))
                   }
@@ -713,7 +722,7 @@ export function GoalsCalculatorForm() {
                 />
                 {touched.weightKg && (weightKg < 30 || weightKg > 300) && (
                   <p className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Typical range: 30â€“300 kg.
+                    Typical range: {weightUnit === 'lb' ? '66.1–661.4 lb' : '30–300 kg'}.
                   </p>
                 )}
               </div>
@@ -742,7 +751,7 @@ export function GoalsCalculatorForm() {
                 />
                 {touched.heightCm && (heightCm < 100 || heightCm > 250) && (
                   <p className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Typical range: 100â€“250 cm.
+                    Typical range: 100–250 cm.
                   </p>
                 )}
               </div>
@@ -807,7 +816,7 @@ export function GoalsCalculatorForm() {
                 {touched.proteinPerKg &&
                   (proteinPerKg < 1.0 || proteinPerKg > 3.5) && (
                     <p className="text-[11px] text-[var(--neutral-over)] mt-1">
-                      Recommended protein calibration band: 1.0â€“3.5 g/kg.
+                      Recommended protein calibration band: 1.0–3.5 g/kg.
                     </p>
                   )}
               </div>
@@ -821,8 +830,8 @@ export function GoalsCalculatorForm() {
                   {calculatedTargets.dailyCalories.toLocaleString()} kcal
                 </strong>{' '}
                 <span>
-                  ({calculatedTargets.proteinG}P Â· {calculatedTargets.carbsG}C Â·{' '}
-                  {calculatedTargets.fatG}F Â· {calculatedTargets.fiberG}g fiber)
+                  ({calculatedTargets.proteinG}P · {calculatedTargets.carbsG}C ·{' '}
+                  {calculatedTargets.fatG}F · {calculatedTargets.fiberG}g&nbsp;fiber)
                 </span>
                 {formulaDiffersFromActive && (
                   <p className="text-[11px] text-[var(--neutral-over)] mt-0.5">
@@ -991,8 +1000,8 @@ export function GoalsCalculatorForm() {
                 </span>
                 <span className="block text-[11px] text-muted-foreground tabular-nums">
                   {weeklyCyclingEnabled
-                    ? `Enabled Â· 7-day avg ${weeklyAverage.calories.toLocaleString()} kcal`
-                    : 'Optional Monâ€“Sun daily target schedule'}
+                    ? `Enabled · 7-day avg ${weeklyAverage.calories.toLocaleString()} kcal`
+                    : 'Optional Mon–Sun daily target schedule'}
                 </span>
               </div>
             </div>

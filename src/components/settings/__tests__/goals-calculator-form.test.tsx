@@ -112,6 +112,14 @@ describe('GoalsCalculatorForm', () => {
 
     // Toggle Weight Display Unit to lb
     fireEvent.click(screen.getByRole('button', { name: /^lb$/i }));
+    expect(screen.getByLabelText(/weight/i)).toHaveValue(165.3);
+    expect(screen.getByText('Weight (lb)')).toBeInTheDocument();
+    expect(screen.getByText(/\d+P · \d+C · \d+F · \d+g fiber/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Weight (lb)'), { target: { value: '180' } });
+    fireEvent.click(screen.getByRole('button', { name: /^kg$/i }));
+    expect(screen.getByLabelText('Weight (kg)')).toHaveValue(81.6);
+    fireEvent.click(screen.getByRole('button', { name: /^lb$/i }));
+    expect(screen.getByLabelText('Weight (lb)')).toHaveValue(180);
 
     // Save preferences without clicking Recalculate
     fireEvent.click(screen.getByRole('button', { name: /save nutrition goals/i }));
@@ -119,6 +127,7 @@ describe('GoalsCalculatorForm', () => {
     await waitFor(async () => {
       const saved = await db.userGoals.get('active');
       expect(saved?.weightUnit).toBe('lb');
+      expect(saved?.profile?.weightKg).toBeCloseTo(81.6466);
       expect(saved?.dailyCalories).toBe(2350);
       expect(saved?.proteinG).toBe(175);
       expect(saved?.carbsG).toBe(255);
