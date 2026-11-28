@@ -106,9 +106,9 @@ export async function checkOpfsQuota(
 }
 
 function createDefaultBrowserWorker(): WorkerLike {
-  return new Worker(new URL('./catalog-worker.ts', import.meta.url), {
-    type: 'module',
-  }) as unknown as WorkerLike;
+  // Load the prebundled module directly; the Next worker bootstrap can stall
+  // before the catalog worker registers its message handler.
+  return new Worker('/wasm/catalog-worker.js', { type: 'module' }) as unknown as WorkerLike;
 }
 
 export function createClientCatalogController(
@@ -312,7 +312,13 @@ export function createClientCatalogController(
       resolve(new Map());
     }
 
-    setState({ status: 'fallback', reason });
+    setState({
+      status: 'fallback',
+      tier: state.tier,
+      foodCount: state.foodCount,
+      version: state.version,
+      reason,
+    });
   };
 
   const startWorkerInit = async () => {

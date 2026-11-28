@@ -303,6 +303,27 @@ describe('client-catalog (OPFS/quota safety, worker bridge, cancellation, fallba
   });
 
   describe('routing during syncing vs ready', () => {
+    it('keeps bundled catalog metadata visible if the browser worker fails to start', async () => {
+      const worker = new MockCatalogWorker();
+      const controller = createClientCatalogController({
+        fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify(SAMPLE_MANIFEST))),
+        storage: { getDirectory: vi.fn() },
+        createWorker: () => worker,
+      });
+
+      controller.init();
+      await vi.waitFor(() => expect(controller.getState().status).toBe('syncing'));
+      worker.emitError('Offline worker initialization timed out');
+      expect(controller.getState()).toMatchObject({
+        status: 'fallback',
+        tier: SAMPLE_MANIFEST.tier,
+        foodCount: SAMPLE_MANIFEST.foodCount,
+        version: SAMPLE_MANIFEST.version,
+        reason: 'Offline worker initialization timed out',
+      });
+      controller.dispose();
+    });
+
     it('routes search to /api/foods/search while syncing, then to OPFS worker once ready', async () => {
       const serverEgg = makeFood({ id: 'server:egg', name: 'Server Egg' });
       const opfsEgg = makeFood({ id: 'opfs:egg', name: 'OPFS Egg' });
