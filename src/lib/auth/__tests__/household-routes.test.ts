@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { POST as login } from '@/app/api/auth/sync-session/route';
+import { POST as login, DELETE as logout } from '@/app/api/auth/sync-session/route';
 import { POST as add, PATCH as change, DELETE as remove } from '@/app/api/auth/profiles/route';
 import { GET as read, POST as sync } from '@/app/api/db/sync/route';
 import { GET as shortcut } from '@/app/api/weight/latest/route';
@@ -21,6 +21,22 @@ function request(url: string, method: string, headers: Record<string, string> = 
     method, headers: { 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body),
   });
 }
+
+it('accepts only the configured HTTPS browser origin behind a reverse proxy', async () => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openCalory-origin-'));
+  vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'opencalory.db')}`);
+  vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master-key-for-origin-test-only');
+  vi.stubEnv('SYNC_ACCESS_KEY', 'fixture-owner-key-for-origin-test-only');
+  vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', 'https://diary.example.test');
+  const body = { passphrase: 'fixture-owner-key-for-origin-test-only' };
+  expect((await login(request('/api/auth/sync-session', 'POST', { Origin: 'http://localhost' }, body))).status).toBe(403);
+  const headers = { Origin: 'https://diary.example.test' };
+  const response = await login(request('/api/auth/sync-session', 'POST', headers, body));
+  expect(response.status).toBe(200);
+  const session = { ...headers, Cookie: response.headers.get('set-cookie')!.split(';')[0], [PROFILE_HEADER]: 'owner' };
+  expect((await change(request('/api/auth/profiles', 'PATCH', session, { name: 'New name' }))).status).toBe(200);
+  expect((await logout(request('/api/auth/sync-session', 'DELETE', session))).status).toBe(200);
+});
 
 it('keeps owner and member sync, shortcut credentials, and deletion isolated', async () => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'openCalory-household-'));

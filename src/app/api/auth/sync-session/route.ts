@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { NO_STORE_HEADERS, SYNC_SESSION_COOKIE, SYNC_SESSION_MAX_AGE_SECONDS, createSyncSessionToken, getBrowserProfile, getRequestProfile, isSyncAuthConfigured, isSyncRequestAuthenticated, readSessionCookie, verifyPassphrase } from '@/lib/auth/sync-auth';
 import { authenticateProfile, checkRateLimit, createSession, isMasterConfigured, isProfileMode, revokeSession } from '@/lib/auth/profile-registry';
 
@@ -22,7 +23,7 @@ function sessionCookie(response: NextResponse, token: string) {
 export async function POST(request: Request) {
   const household = isProfileMode();
   if (!household && !isSyncAuthConfigured()) return out({ ok: true, authRequired: false, authenticated: true });
-  if (request.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return out({ ok: false, error: 'Invalid origin' }, 403);
+  if (!hasValidRequestOrigin(request)) return out({ ok: false, error: 'Invalid origin' }, 403);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) return out({ ok: false, error: 'Invalid JSON request body' }, 400);
   const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
 }
 
 export function DELETE(request?: Request) {
-  if (request?.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return out({ ok: false, error: 'Invalid origin' }, 403);
+  if (!hasValidRequestOrigin(request)) return out({ ok: false, error: 'Invalid origin' }, 403);
   const authRequired = isSyncAuthConfigured();
   if (isProfileMode()) {
     if (!getRequestProfile(request)) return out({ ok: false, error: 'Profile session changed' }, 409);

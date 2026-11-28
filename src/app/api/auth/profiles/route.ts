@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
 import { authenticateProfile, checkRateLimit, createProfile, disableProfile, isProfileMode, renameProfile, rotatePassphrase, rotateShortcut, verifyMasterKey } from '@/lib/auth/profile-registry';
 import { deleteProfileDatabase } from '@/lib/db/server-db';
@@ -9,8 +10,7 @@ const denied = () => out({ ok: false, error: 'Unauthorized' }, 401);
 
 function guard(request: Request) {
   if (!isProfileMode()) return out({ ok: false, error: 'Profile mode is disabled' }, 404);
-  const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) return out({ ok: false, error: 'Invalid origin' }, 403);
+  if (!hasValidRequestOrigin(request)) return out({ ok: false, error: 'Invalid origin' }, 403);
 }
 
 async function payload(request: Request): Promise<Record<string, unknown> | null> {
