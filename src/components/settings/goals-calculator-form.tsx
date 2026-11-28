@@ -38,6 +38,22 @@ import type {
 } from '@/types/nutrition';
 
 const KG_TO_LB = 2.2046226218;
+const CM_PER_INCH = 2.54;
+const INCHES_PER_FOOT = 12;
+
+function formatImperialHeight(heightCm: number) {
+  const inches = Math.round(heightCm / CM_PER_INCH);
+  return `${Math.floor(inches / INCHES_PER_FOOT)}'${inches % INCHES_PER_FOOT}"`;
+}
+
+function parseImperialHeight(value: string) {
+  const match = value.trim().match(/^(\d+)(?:\s*['’′]\s*|\s+)(\d{1,2})\s*["”″]?$/);
+  if (!match) return null;
+  const inches = Number(match[2]);
+  const totalInches = Number(match[1]) * INCHES_PER_FOOT + inches;
+  if (inches >= INCHES_PER_FOOT || totalInches <= 0 || !Number.isSafeInteger(totalInches)) return null;
+  return Number((totalInches * CM_PER_INCH).toFixed(2));
+}
 
 const GOAL_RATE_PRESETS = [
   { value: -500, label: '-500' },
@@ -98,7 +114,14 @@ export function GoalsCalculatorForm() {
   const [sex, setSex] = useState<'male' | 'female'>('male');
   const [age, setAge] = useState<number>(30);
   const [weightKg, setWeightKg] = useState<number>(75);
-  const [heightCm, setHeightCm] = useState<number>(175);
+  const [metricHeightCm, setMetricHeightCm] = useState<number>(175);
+  const [imperialHeightDraft, setImperialHeightDraft] = useState<string | null>(null);
+  const imperial = weightUnit === 'lb';
+  const parsedHeightCm = imperial && imperialHeightDraft !== null
+    ? parseImperialHeight(imperialHeightDraft)
+    : null;
+  const heightCm = parsedHeightCm ?? metricHeightCm;
+  const invalidImperialHeight = imperial && imperialHeightDraft !== null && parsedHeightCm === null;
   const [activityMultiplier, setActivityMultiplier] = useState<number>(1.55);
   const [goalDeltaKcal, setGoalDeltaKcal] = useState<number>(-300);
   const [proteinPerKg, setProteinPerKg] = useState<number>(2.0);
@@ -171,7 +194,7 @@ export function GoalsCalculatorForm() {
           setSex(p.sex ?? 'male');
           setAge(p.age ?? 30);
           setWeightKg(p.weightKg ?? 75);
-          setHeightCm(p.heightCm ?? 175);
+          setMetricHeightCm(p.heightCm ?? 175);
           setActivityMultiplier(p.activityMultiplier ?? 1.55);
           setProteinPerKg(p.proteinPerKg ?? 2.0);
         }
@@ -352,6 +375,10 @@ export function GoalsCalculatorForm() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
+    if (targetMode === 'calculator' && invalidImperialHeight) {
+      setTouched((prev) => ({ ...prev, heightCm: true }));
+      return;
+    }
     setIsSaving(true);
     setSavedSuccess(false);
 
@@ -598,17 +625,19 @@ export function GoalsCalculatorForm() {
 
           <div className="sm:col-span-4 space-y-2">
             <span className="block text-xs font-medium text-muted-foreground">
-              Display Unit
+              Display Units
             </span>
             <div
               role="group"
-              aria-label="Display unit"
+              aria-label="Display units"
               className="inline-flex w-full p-1 rounded-xl bg-card border border-border/50"
             >
               <button
                 type="button"
                 aria-pressed={weightUnit === 'kg'}
                 onClick={() => {
+                  setMetricHeightCm(heightCm);
+                  setImperialHeightDraft(null);
                   setWeightUnit('kg');
                   triggerHaptic(6);
                 }}
@@ -618,7 +647,7 @@ export function GoalsCalculatorForm() {
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                kg
+                Metric
               </button>
               <button
                 type="button"
@@ -633,7 +662,7 @@ export function GoalsCalculatorForm() {
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                lb
+                Imperial
               </button>
             </div>
           </div>
@@ -732,26 +761,43 @@ export function GoalsCalculatorForm() {
                   htmlFor="goals-height"
                   className="block text-xs font-medium text-muted-foreground mb-1.5"
                 >
-                  Height (cm)
+                  {imperial ? 'Height (ft/in)' : 'Height (cm)'}
                 </label>
                 <input
+                  key={weightUnit}
                   id="goals-height"
-                  aria-label="Height"
-                  type="number"
-                  min={100}
-                  max={250}
-                  value={heightCm || ''}
-                  onChange={(e) =>
-                    setHeightCm(Math.max(1, parseInt(e.target.value, 10) || 0))
-                  }
+                  type={imperial ? 'text' : 'number'}
+                  min={imperial ? undefined : 100}
+                  max={imperial ? undefined : 250}
+                  step={imperial ? undefined : 'any'}
+                  placeholder={imperial ? `5'9"` : undefined}
+                  value={imperial ? imperialHeightDraft ?? formatImperialHeight(heightCm) : heightCm || ''}
+                  aria-invalid={touched.heightCm && invalidImperialHeight ? true : undefined}
+                  aria-describedby={imperial ? 'goals-height-hint' : undefined}
+                  onChange={(e) => {
+                    if (imperial) {
+                      setImperialHeightDraft(e.target.value);
+                    } else {
+                      setMetricHeightCm(Math.max(1, parseFloat(e.target.value) || 0));
+                    }
+                  }}
                   onBlur={() =>
                     setTouched((prev) => ({ ...prev, heightCm: true }))
                   }
                   className="w-full h-10 px-3.5 text-base sm:text-sm tabular-nums rounded-xl bg-surface-sub focus:outline-none focus:ring-2 focus:ring-ring text-foreground transition-shadow"
                 />
-                {touched.heightCm && (heightCm < 100 || heightCm > 250) && (
+                {imperial && (
+                  <p id="goals-height-hint" className={`text-[11px] mt-1 ${
+                    touched.heightCm && invalidImperialHeight ? 'text-[var(--neutral-over)]' : 'text-muted-foreground'
+                  }`}>
+                    {touched.heightCm && invalidImperialHeight
+                      ? `Enter a height like 5'9" (inches 0–11).`
+                      : `Example: 5'9" or 5 9`}
+                  </p>
+                )}
+                {touched.heightCm && !invalidImperialHeight && (heightCm < 100 || heightCm > 250) && (
                   <p className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Typical range: 100–250 cm.
+                    {imperial ? `Typical range: ${formatImperialHeight(100)}–${formatImperialHeight(250)}.` : 'Typical range: 100–250 cm.'}
                   </p>
                 )}
               </div>

@@ -76,7 +76,7 @@ describe('GoalsCalculatorForm', () => {
     });
   });
 
-  it('preserves coached targets when toggling weight unit and saving preferences', async () => {
+  it('switches both profile fields to Imperial and preserves coached targets when saving', async () => {
     const coachedAt = Date.now() - 86_400_000;
     await db.userGoals.put({
       id: 'active',
@@ -103,23 +103,29 @@ describe('GoalsCalculatorForm', () => {
       updatedAt: Date.now(),
     });
 
-    render(<GoalsCalculatorForm />);
+    const { unmount } = render(<GoalsCalculatorForm />);
 
     await waitFor(() => {
       expect(screen.getByText(/coached/i)).toBeInTheDocument();
       expect(screen.getByText(/2,350 kcal/i)).toBeInTheDocument();
     });
 
-    // Toggle Weight Display Unit to lb
-    fireEvent.click(screen.getByRole('button', { name: /^lb$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Imperial' }));
     expect(screen.getByLabelText(/weight/i)).toHaveValue(165.3);
+    expect(screen.getByLabelText('Height (ft/in)')).toHaveValue(`5'9"`);
     expect(screen.getByText('Weight (lb)')).toBeInTheDocument();
     expect(screen.getByText(/\d+P · \d+C · \d+F · \d+g fiber/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Weight (lb)'), { target: { value: '180' } });
-    fireEvent.click(screen.getByRole('button', { name: /^kg$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Metric' }));
     expect(screen.getByLabelText('Weight (kg)')).toHaveValue(81.6);
-    fireEvent.click(screen.getByRole('button', { name: /^lb$/i }));
+    expect(screen.getByLabelText(/height/i)).toHaveValue(175);
+    fireEvent.click(screen.getByRole('button', { name: 'Imperial' }));
     expect(screen.getByLabelText('Weight (lb)')).toHaveValue(180);
+    fireEvent.change(screen.getByLabelText('Height (ft/in)'), { target: { value: `6'12"` } });
+    fireEvent.click(screen.getByRole('button', { name: /save nutrition goals/i }));
+    expect(screen.getByLabelText('Height (ft/in)')).toHaveAttribute('aria-invalid', 'true');
+    expect((await db.userGoals.get('active'))?.profile?.heightCm).toBe(175);
+    fireEvent.change(screen.getByLabelText('Height (ft/in)'), { target: { value: `6'2"` } });
 
     // Save preferences without clicking Recalculate
     fireEvent.click(screen.getByRole('button', { name: /save nutrition goals/i }));
@@ -128,6 +134,7 @@ describe('GoalsCalculatorForm', () => {
       const saved = await db.userGoals.get('active');
       expect(saved?.weightUnit).toBe('lb');
       expect(saved?.profile?.weightKg).toBeCloseTo(81.6466);
+      expect(saved?.profile?.heightCm).toBeCloseTo(187.96);
       expect(saved?.dailyCalories).toBe(2350);
       expect(saved?.proteinG).toBe(175);
       expect(saved?.carbsG).toBe(255);
@@ -136,6 +143,15 @@ describe('GoalsCalculatorForm', () => {
       expect(saved?.lastCheckInAt).toBe(coachedAt);
       expect(saved?.targetMode).toBe('calculator');
     });
+
+    unmount();
+    render(<GoalsCalculatorForm />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Imperial' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByLabelText('Height (ft/in)')).toHaveValue(`6'2"`);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Metric' }));
+    expect(screen.getByLabelText(/height/i)).toHaveValue(187.96);
   });
 
   it('recalculates and saves Mifflin-St Jeor targets only when explicitly requested', async () => {
