@@ -1,0 +1,14 @@
+# Household profiles on a self-hosted server
+
+Household mode is optional for a single Node.js 22+ server with persistent local SQLite. Use HTTPS for sign-in and session cookies; a plain LAN HTTP address does not work for production sign-in. Keep the container's existing data mount and SQLite path.
+
+1. Back up the mounted app-data directory and export the existing profile's browser diary before enabling household mode. Preserve any unsynced browser data and use the same browser and origin when importing it into the owner profile if you change the site's URL.
+2. Set `PROFILE_MASTER_KEY` to a new, separate random secret of at least 32 characters. Set `SYNC_ACCESS_KEY` to the owner's unlock key, replacing any exposed or weak key. `TURSO_DATABASE_URL` must point to the existing persistent local SQLite file (for example `file:/app/data/opencalory.db`). Do not change the path when enabling profiles. The master key can create accounts but cannot sign in to a diary.
+3. Sign in with the owner unlock key. The owner uses the existing SQLite file and the original browser store on the same origin. Set the display name under **Settings → Profile name**. Use **Log out** before switching to another person.
+4. On the sign-in screen, select **Add profile with master key**. Enter a name and a unique unlock key with at least 12 characters. Each new profile has a separate server SQLite file under the `profiles` directory next to the owner database, a separate browser store, and its own pending sync state. Display names and unlock keys are not used as file names. The food catalog stays shared.
+
+Under **Settings → Account controls**, each profile can create its own Apple Health Shortcut key. Use that key as the Bearer token for the existing Shortcut endpoint. The owner's configured `SHORTCUT_API_KEY` remains valid only until the owner generates a replacement; it is never a login key.
+
+**Delete my account** requires the profile's unlock key and permanently removes the server database and attempts to erase the local copy on that browser. It revokes the account's sessions and Shortcut key. It cannot erase exports, backups, or copies already saved on other devices. Deleting the owner also removes the original owner database; it does not remove other profiles. Browser profiles provide separation within the app, not encryption against someone with access to the browser's developer tools or to the server's files. Keep app-data backups private.
+
+The account registry is stored alongside the owner database, so back it up together with all the profile databases. Once initialized, the registry keeps household mode enabled even if the master key is unset; removing the master key disables new profile creation, not account isolation. Cold starts in household mode require a connection to verify the profile; they do not fall back to the owner's local diary.

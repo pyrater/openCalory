@@ -21,6 +21,7 @@ import type {
   ServerDbMode,
 } from './server-db';
 import { useLoggerStore } from '@/stores/logger-store';
+import { getActiveProfile, profileFetch, isProfileDocumentLocked } from '@/lib/auth/profile-client';
 
 export class SyncAuthError extends Error {
   constructor(message = 'Sync authentication required') {
@@ -75,10 +76,15 @@ interface SyncApiResponse {
   error?: string;
 }
 
+function scopedKey(key: string): string {
+  const profile = getActiveProfile();
+  return profile && !profile.isOwner ? `opencalory_profile_${profile.id}_${key}` : key;
+}
+
 function safeGetLocalStorage(key: string): string | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
-    return window.localStorage.getItem(key);
+    return window.localStorage.getItem(scopedKey(key));
   } catch {
     return null;
   }
@@ -87,7 +93,7 @@ function safeGetLocalStorage(key: string): string | null {
 function safeSetLocalStorage(key: string, value: string): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(key, value);
+    window.localStorage.setItem(scopedKey(key), value);
   } catch {
     // Ignore storage errors (private mode / quota)
   }
@@ -96,7 +102,7 @@ function safeSetLocalStorage(key: string, value: string): void {
 function safeRemoveLocalStorage(key: string): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.removeItem(key);
+    window.localStorage.removeItem(scopedKey(key));
   } catch {
     // Ignore storage errors
   }
@@ -139,7 +145,7 @@ export function pushMutationToCentralDb(payload: {
 }): Promise<void> {
   const run = async () => {
     try {
-      const res = await fetch('/api/db/sync', {
+      const res = await profileFetch('/api/db/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -355,7 +361,7 @@ async function runSyncWithCentralDb(
       dbInstance.tombstones.toArray(),
     ]);
 
-    const res = await fetch('/api/db/sync', {
+    const res = await profileFetch('/api/db/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -396,7 +402,7 @@ async function runSyncWithCentralDb(
       safeRemoveLocalStorage(PENDING_REPLACE_SYNC_KEY);
     }
   } else {
-    const res = await fetch('/api/db/sync', {
+    const res = await profileFetch('/api/db/sync', {
       method: 'GET',
       headers: { 'Cache-Control': 'no-cache' },
     });
@@ -421,6 +427,7 @@ async function runSyncWithCentralDb(
   }
 
   const incoming = data.tables ?? {};
+  if (isProfileDocumentLocked()) throw new SyncAuthError('Profile session changed');
   const foodLogs = incoming.foodLogs ?? [];
   const foodsCache = incoming.foodsCache ?? [];
   const customRecipes = incoming.customRecipes ?? [];

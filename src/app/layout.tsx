@@ -8,6 +8,8 @@ import { MotionRoot } from "@/components/motion/motion-primitives";
 import { RouteDirectionProvider } from "@/components/motion/route-direction-context";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { connection } from "next/server";
+import { isProfileMode } from "@/lib/auth/profile-registry";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -57,11 +59,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
   return (
     <html
       lang="en"
@@ -74,7 +77,7 @@ export default function RootLayout({
             <RouteDirectionProvider>
               <PwaRegister />
               <VisualViewportSync />
-              <AppBootGate>{children}</AppBootGate>
+              <AppBootGate household={isProfileMode()}>{children}</AppBootGate>
             </RouteDirectionProvider>
           </MotionRoot>
           <Analytics />

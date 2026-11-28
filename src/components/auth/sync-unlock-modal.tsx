@@ -4,6 +4,7 @@ import React, { useId, useState } from 'react';
 import { KeyRound, Lock } from 'lucide-react';
 import { useLoggerStore } from '@/stores/logger-store';
 import { ShakeOnError } from '@/components/motion/motion-primitives';
+import { notifyProfileSessionChanged } from '@/lib/auth/profile-client';
 
 export interface SyncUnlockCardProps {
   onUnlocked?: () => void;
@@ -37,6 +38,7 @@ export function SyncUnlockCard({
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         authenticated?: boolean;
+        profileMode?: boolean;
         error?: string;
       };
 
@@ -46,6 +48,11 @@ export function SyncUnlockCard({
       }
 
       setPassphrase('');
+      if (data.profileMode) {
+        notifyProfileSessionChanged();
+        window.location.replace('/');
+        return;
+      }
       useLoggerStore.getState().setSyncAuthLocked(false);
       onUnlocked?.();
     } catch (err: unknown) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { getActiveProfile } from '@/lib/auth/profile-client';
+import { profileDraftKey, QUICK_ADD_DRAFT_KEY } from '@/lib/db/profile-drafts';
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, RefreshCw, Zap, AlertCircle, RotateCcw } from 'lucide-react';
@@ -16,7 +18,7 @@ import { ShakeOnError } from '@/components/motion/motion-primitives';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
 import type { FoodLogEntry } from '@/types/nutrition';
 
-const QUICK_ADD_DRAFT_KEY = 'macro_quick_add_draft_v1';
+const draftKey = () => profileDraftKey(QUICK_ADD_DRAFT_KEY, getActiveProfile()?.id);
 
 interface QuickAddDraft {
   name: string;
@@ -32,7 +34,7 @@ function readQuickAddDraft(): Partial<QuickAddDraft> {
   try {
     const raw =
       typeof window !== 'undefined'
-        ? window.localStorage.getItem(QUICK_ADD_DRAFT_KEY)
+        ? window.localStorage.getItem(draftKey())
         : null;
     return raw ? (JSON.parse(raw) as Partial<QuickAddDraft>) : {};
   } catch {
@@ -96,7 +98,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
     try {
       if (isDirty) {
         window.localStorage.setItem(
-          QUICK_ADD_DRAFT_KEY,
+          draftKey(),
           JSON.stringify({
             name,
             protein,
@@ -108,7 +110,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
           })
         );
       } else {
-        window.localStorage.removeItem(QUICK_ADD_DRAFT_KEY);
+        window.localStorage.removeItem(draftKey());
       }
     } catch {
       // Ignore storage quota/unavailable errors
@@ -125,7 +127,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
     setIsCalorieOverridden(false);
     setTouched({});
     try {
-      window.localStorage.removeItem(QUICK_ADD_DRAFT_KEY);
+      window.localStorage.removeItem(draftKey());
     } catch {
       // Ignore storage errors
     }
@@ -226,7 +228,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
 
       await db.foodLogs.add(entry);
       try {
-        window.localStorage.removeItem(QUICK_ADD_DRAFT_KEY);
+        window.localStorage.removeItem(draftKey());
       } catch {
         // Ignore storage errors
       }

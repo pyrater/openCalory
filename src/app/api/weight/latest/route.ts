@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import { NO_STORE_HEADERS, getShortcutProfile } from '@/lib/auth/sync-auth';
+import { isProfileMode } from '@/lib/auth/profile-registry';
 import {
   getLatestWeightLog,
   recordShortcutSyncTimestamp,
+  withProfileDatabase,
 } from '@/lib/db/server-db';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +67,12 @@ function verifyShortcutApiKey(candidate: string, secret: string): boolean {
 }
 
 export async function GET(request: Request) {
+  const token = extractBearerToken(request.headers.get('authorization'));
+  if (isProfileMode()) {
+    const profile = token && getShortcutProfile(token);
+    if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
+    return withProfileDatabase(profile.id, () => readWeight(request));
+  }
   const configuredSecret = process.env.SHORTCUT_API_KEY?.trim() ?? '';
 
   if (!configuredSecret) {
@@ -74,14 +82,16 @@ export async function GET(request: Request) {
     );
   }
 
-  const token = extractBearerToken(request.headers.get('authorization'));
   if (!token || !verifyShortcutApiKey(token, configuredSecret)) {
     return NextResponse.json(
       { error: 'Unauthorized' },
       { status: 401, headers: NO_STORE_HEADERS }
     );
   }
+  return readWeight(request);
+}
 
+async function readWeight(request: Request) {
   const { searchParams } = new URL(request.url);
   const dateParam = searchParams.get('date')?.trim() ?? '';
   const tzParam = searchParams.get('tz')?.trim() ?? '';

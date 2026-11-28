@@ -1,5 +1,6 @@
 "use client";
 
+import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
@@ -378,7 +379,7 @@ export function CustomFoodModal({
 
     try {
       const imageDataUrl = await compressImageToJpeg(file, 1024, 0.8);
-      const res = await fetch('/api/ai/label-ocr', {
+      const res = await profileFetch('/api/ai/label-ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageDataUrl }),

@@ -5,11 +5,15 @@ import { BootSplashOverlay, type BootOverlayMode } from "./boot-splash-overlay";
 import { useLoggerStore } from "@/stores/logger-store";
 import { db } from "@/lib/db/opencalory-db";
 import { isCloudSyncEnabled, syncWithCentralDb } from "@/lib/db/cloud-sync";
+import { selectProfileDatabase } from "@/lib/db/opencalory-db";
+import { bindActiveProfile } from "@/lib/auth/profile-client";
+import type { ProfileSummary } from "@/lib/auth/profile-contract";
 
 type BootPhase = "checking" | "locked" | "confirmed" | "revealing" | "ready";
 
 export interface AppBootGateProps {
   children: React.ReactNode;
+  household?: boolean;
   /** Testing hook to run the boot gate inside jsdom unit tests. */
   forceGate?: boolean;
 }
@@ -24,12 +28,16 @@ function isJsdomEnvironment(): boolean {
  * content mounts until Cloud Sync access is verified, then reveals the page
  * with an authored dissolve transition.
  */
-export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
+export function AppBootGate({ children, forceGate = false, household = false }: AppBootGateProps) {
   const bypassInTests = !forceGate && isJsdomEnvironment();
   const [phase, setPhase] = useState<BootPhase>(
     bypassInTests ? "ready" : "checking"
   );
   const [statusLabel, setStatusLabel] = useState("Checking Cloud Sync...");
+  const [profileMode, setProfileMode] = useState(household);
+  const [profileUnavailable, setProfileUnavailable] = useState(false);
+  const [canAddProfile, setCanAddProfile] = useState(false);
+  const [sessionChanged, setSessionChanged] = useState(false);
   const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const isMountedRef = useRef(true);
 
@@ -68,6 +76,16 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
   );
 
   useEffect(() => {
+    const lock = () => {
+      setSessionChanged(true);
+      setStatusLabel("Profile session changed · Reload required");
+      setPhase("locked");
+    };
+    window.addEventListener("opencalory:profile-lock", lock);
+    return () => window.removeEventListener("opencalory:profile-lock", lock);
+  }, []);
+
+  useEffect(() => {
     isMountedRef.current = true;
     const timers = timersRef.current;
     if (bypassInTests) {
@@ -81,6 +99,9 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
     const timeoutId = scheduleTimer(() => controller.abort(), 3000);
 
     async function verifyAccess() {
+      const requiresProfile = () => household || (() => {
+        try { return localStorage.getItem("opencalory_profile_mode") === "1"; } catch { return false; }
+      })();
       const reduced = prefersReducedMotion();
       const minProminentMs = reduced ? 100 : 560;
 
@@ -97,6 +118,13 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         await waitMinHold();
         if (!isMountedRef.current) return;
+        if (requiresProfile()) {
+          setProfileMode(true);
+          setProfileUnavailable(true);
+          setPhase("locked");
+          setStatusLabel("Profile session unavailable offline");
+          return;
+        }
         revealApp("Offline · Local Mode");
         return;
       }
@@ -110,6 +138,7 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         clearTimeout(timeoutId);
 
         if (!res.ok) {
+          if (requiresProfile()) throw new Error("Session check failed");
           // Server error or unavailable -> allow local-first access
           await waitMinHold();
           if (!isMountedRef.current) return;
@@ -118,9 +147,30 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         }
 
         const data = (await res.json()) as {
+          profileMode?: boolean;
+          profileManagementEnabled?: boolean;
           authRequired?: boolean;
           authenticated?: boolean;
+          profile?: ProfileSummary | null;
         };
+        if (requiresProfile() && !data.profileMode) throw new Error("Missing household session response");
+        setProfileMode(Boolean(data.profileMode));
+        setCanAddProfile(Boolean(data.profileManagementEnabled));
+        try { localStorage.setItem("opencalory_profile_mode", data.profileMode ? "1" : "0"); } catch { /* unavailable */ }
+        if (data.profileMode) {
+          if (!data.authenticated || !data.profile) {
+            await selectProfileDatabase(null);
+            await waitMinHold();
+            if (!isMountedRef.current) return;
+            setStatusLabel("Profile Sign In Required");
+            setPhase("locked");
+            return;
+          }
+          await selectProfileDatabase(data.profile);
+        } else {
+          bindActiveProfile(null);
+          await selectProfileDatabase(null);
+        }
 
         await waitMinHold();
         if (!isMountedRef.current) return;
@@ -138,6 +188,13 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         clearTimeout(timeoutId);
         await waitMinHold();
         if (!isMountedRef.current) return;
+        if (requiresProfile()) {
+          setProfileMode(true);
+          setProfileUnavailable(true);
+          setStatusLabel("Profile session unavailable · Retry when online");
+          setPhase("locked");
+          return;
+        }
         // Network unreachable / timeout -> offline-first local mode
         revealApp("Offline · Local Mode");
       }
@@ -153,7 +210,7 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
       }
       timers.length = 0;
     };
-  }, [bypassInTests, prefersReducedMotion, revealApp, scheduleTimer]);
+  }, [bypassInTests, household, prefersReducedMotion, revealApp, scheduleTimer]);
 
   const handleUnlocked = useCallback(() => {
     useLoggerStore.getState().setSyncAuthLocked(false);
@@ -163,8 +220,8 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
     revealApp("Cloud Sync Verified");
   }, [revealApp]);
 
-  const shouldRenderPage = phase === "revealing" || phase === "ready";
-  const overlayVisible = phase !== "ready";
+  const shouldRenderPage = !sessionChanged && (phase === "revealing" || phase === "ready");
+  const overlayVisible = sessionChanged || phase !== "ready";
   const overlayExiting = phase === "revealing";
   const overlayMode: BootOverlayMode =
     phase === "locked"
@@ -181,6 +238,9 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         statusLabel={statusLabel}
         mode={overlayMode}
         onUnlocked={handleUnlocked}
+        profileMode={profileMode}
+        canAddProfile={canAddProfile}
+        unavailable={profileUnavailable || sessionChanged}
       />
       {shouldRenderPage ? (
         <div

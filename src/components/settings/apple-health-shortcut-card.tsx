@@ -1,5 +1,6 @@
 'use client';
 
+import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -51,7 +52,7 @@ export function AppleHealthShortcutCard() {
   const checkShortcutStatus = useCallback(async () => {
     setIsChecking(true);
     try {
-      const res = await fetch('/api/weight/status', {
+      const res = await profileFetch('/api/weight/status', {
         method: 'GET',
         headers: { 'Cache-Control': 'no-cache' },
       });

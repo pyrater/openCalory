@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Check, Lock, ShieldCheck } from "lucide-react";
+import { ProfileLogin } from "@/components/auth/profile-login";
 import { SyncUnlockCard } from "@/components/auth/sync-unlock-modal";
 
 export type BootOverlayMode = "checking" | "confirmed" | "locked";
@@ -12,6 +13,9 @@ export interface BootSplashOverlayProps {
   statusLabel: string;
   mode?: BootOverlayMode;
   onUnlocked?: () => void;
+  profileMode?: boolean;
+  canAddProfile?: boolean;
+  unavailable?: boolean;
 }
 
 /**
@@ -26,6 +30,9 @@ export function BootSplashOverlay({
   statusLabel,
   mode = "checking",
   onUnlocked,
+  profileMode = false,
+  canAddProfile = false,
+  unavailable = false,
 }: BootSplashOverlayProps) {
   if (!visible) return null;
 
@@ -184,7 +191,11 @@ export function BootSplashOverlay({
               </div>
             </div>
 
-            <SyncUnlockCard compact onUnlocked={onUnlocked} />
+            {profileMode ? (
+              <ProfileLogin canAdd={canAddProfile} unavailable={unavailable} />
+            ) : (
+              <SyncUnlockCard compact onUnlocked={onUnlocked} />
+            )}
           </div>
         )}
       </div>

@@ -1,5 +1,7 @@
 'use client';
 
+import { getActiveProfile } from '@/lib/auth/profile-client';
+import { profileDraftKey, RECIPE_DRAFT_KEY } from '@/lib/db/profile-drafts';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -35,7 +37,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-const RECIPE_DRAFT_KEY = 'macro_recipe_draft_v1';
+const draftKey = () => profileDraftKey(RECIPE_DRAFT_KEY, getActiveProfile()?.id);
 
 interface RecipeDraftPayload {
   name: string;
@@ -50,7 +52,7 @@ function readRecipeDraft(): Partial<RecipeDraftPayload> | null {
   try {
     const raw =
       typeof window !== 'undefined'
-        ? window.localStorage.getItem(RECIPE_DRAFT_KEY)
+        ? window.localStorage.getItem(draftKey())
         : null;
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<RecipeDraftPayload>;
@@ -276,9 +278,9 @@ export function RecipeBuilderModal({
           overrideCookedWeight,
           cookedWeightInput,
         };
-        window.localStorage.setItem(RECIPE_DRAFT_KEY, JSON.stringify(payload));
+        window.localStorage.setItem(draftKey(), JSON.stringify(payload));
       } else {
-        window.localStorage.removeItem(RECIPE_DRAFT_KEY);
+        window.localStorage.removeItem(draftKey());
       }
     } catch {
       // Ignore storage errors
@@ -306,7 +308,7 @@ export function RecipeBuilderModal({
     setTouchedServings(false);
     setHasRestoredDraft(false);
     try {
-      window.localStorage.removeItem(RECIPE_DRAFT_KEY);
+      window.localStorage.removeItem(draftKey());
     } catch {
       // Ignore storage errors
     }
@@ -598,7 +600,7 @@ export function RecipeBuilderModal({
       });
       if (!initialRecipe && !hasSeedIngredients) {
         try {
-          window.localStorage.removeItem(RECIPE_DRAFT_KEY);
+          window.localStorage.removeItem(draftKey());
         } catch {
           // Ignore storage errors
         }

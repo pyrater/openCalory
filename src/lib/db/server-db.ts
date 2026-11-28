@@ -1,4 +1,9 @@
 import { createClient, type Client, type InStatement } from '@libsql/client';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isActiveProfileId, isProfileMode, ownerDatabasePath } from '@/lib/auth/profile-registry';
 import {
   CentralTablesSyncSchema,
   CustomRecipeSchema,
@@ -89,15 +94,48 @@ const DATA_TABLE_NAMES: CentralTableName[] = [
   'pinnedFoods',
 ];
 
-let cachedClient: Client | null = null;
-let cachedConfigKey: string | null = null;
-let schemaReadyPromise: Promise<void> | null = null;
+const scope = new AsyncLocalStorage<string>();
+const active = new Map<string, Set<Promise<unknown>>>();
+type Connection = { client: Client; key: string; schema: Promise<void> | null };
+const connections = new Map<string, Connection>();
+
+function profileDatabasePath(id: string): string {
+  const owner = ownerDatabasePath();
+  if (id === 'owner') return owner;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) throw new Error('Invalid profile');
+  return join(dirname(owner), 'profiles', `${id}.db`);
+}
+
+export function withProfileDatabase<T>(id: string, run: () => Promise<T>): Promise<T> {
+  if (!isActiveProfileId(id)) return Promise.reject(new Error('Inactive profile'));
+  const work = Promise.resolve().then(() => scope.run(id, run));
+  const jobs = active.get(id) ?? new Set<Promise<unknown>>();
+  active.set(id, jobs);
+  jobs.add(work);
+  return work.finally(() => { jobs.delete(work); if (!jobs.size) active.delete(id); });
+}
+
+export async function deleteProfileDatabase(id: string): Promise<void> {
+  if (!isProfileMode() || isActiveProfileId(id)) throw new Error('Profile must be disabled before deleting its database');
+  const file = profileDatabasePath(id);
+  await Promise.allSettled(active.get(id) ?? []);
+  connections.get(id)?.client.close();
+  connections.delete(id);
+  for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(file + suffix, { force: true });
+}
 
 function resolveConnectionConfig(): {
   url: string;
   authToken?: string;
   status: ServerDbStatus;
 } {
+  if (isProfileMode()) {
+    const id = scope.getStore();
+    if (!id) throw new Error('Profile database requires an authenticated scope');
+    const file = profileDatabasePath(id);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    return { url: pathToFileURL(file).href, status: { configured: true, mode: 'local-sqlite', label: 'Profile SQLite' } };
+  }
   const rawUrl =
     process.env.TURSO_DATABASE_URL?.trim() || process.env.DATABASE_URL?.trim();
   const authToken =
@@ -154,32 +192,27 @@ function resolveConnectionConfig(): {
   };
 }
 
-export function getLibsqlClient(): Client {
+function getConnection(): Connection {
   const config = resolveConnectionConfig();
-  const configKey = `${config.url}|${config.authToken ?? ''}`;
+  const id = scope.getStore() ?? 'legacy';
+  const key = `${config.url}|${config.authToken ?? ''}`;
+  const existing = connections.get(id);
+  if (existing?.key === key) return existing;
+  existing?.client.close();
+  const connection: Connection = {
+    client: createClient({ url: config.url, authToken: config.authToken }), key, schema: null,
+  };
+  connections.set(id, connection);
+  return connection;
+}
 
-  if (!cachedClient || cachedConfigKey !== configKey) {
-    if (cachedClient) {
-      cachedClient.close();
-    }
-    cachedClient = createClient({
-      url: config.url,
-      authToken: config.authToken,
-    });
-    cachedConfigKey = configKey;
-    schemaReadyPromise = null;
-  }
-
-  return cachedClient;
+export function getLibsqlClient(): Client {
+  return getConnection().client;
 }
 
 export function resetServerDbForTests(): void {
-  if (cachedClient) {
-    cachedClient.close();
-  }
-  cachedClient = null;
-  cachedConfigKey = null;
-  schemaReadyPromise = null;
+  for (const connection of connections.values()) connection.client.close();
+  connections.clear();
 }
 
 export function getServerDbStatus(): ServerDbStatus {
@@ -187,9 +220,9 @@ export function getServerDbStatus(): ServerDbStatus {
 }
 
 export async function ensureServerSchema(): Promise<void> {
-  const client = getLibsqlClient();
-  if (!schemaReadyPromise) {
-    schemaReadyPromise = client
+  const connection = getConnection();
+  if (!connection.schema) {
+    connection.schema = connection.client
       .executeMultiple(`
         CREATE TABLE IF NOT EXISTS food_logs (
           id TEXT PRIMARY KEY,
@@ -258,11 +291,11 @@ export async function ensureServerSchema(): Promise<void> {
         );
       `)
       .catch((err) => {
-        schemaReadyPromise = null;
+        connection.schema = null;
         throw err;
       });
   }
-  await schemaReadyPromise;
+  await connection.schema;
 }
 
 function getRecordTimestamp(item: {

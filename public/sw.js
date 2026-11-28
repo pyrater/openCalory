@@ -1,5 +1,5 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-const CACHE_NAME = 'opencalory-v4';
+const CACHE_NAME = 'opencalory-v5';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -60,6 +60,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+
   // 1. /api/*, Web Workers, and WASM binaries: Network-only (never intercepted/cached by SW)
   if (
     url.pathname.startsWith('/api/') ||
@@ -70,24 +71,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1b. HTML navigations: Network-first with offline cache fallback (prevents stale HTML referencing deleted JS chunks after deploy)
+  // Never persist server-rendered HTML: it may contain session-specific data.
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        fetch(event.request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              cache.put(event.request, networkResponse.clone());
-            }
-            return networkResponse;
-          })
-          .catch(() =>
-            cache.match(event.request).then((cached) => cached || cache.match('/'))
-          )
+      fetch(event.request).catch(() =>
+        caches.open(CACHE_NAME).then((cache) => cache.match('/'))
       )
     );
     return;
   }
+
+  if (event.request.headers?.get('RSC') === '1') return;
 
   // 2. Offline food catalog binary (/data/food-catalog.db.gz): Cache-first
   if (CACHE_FIRST_DATA_PATHS.has(url.pathname)) {

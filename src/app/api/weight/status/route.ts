@@ -1,11 +1,20 @@
 import { NextResponse } from 'next/server';
-import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
-import { getShortcutSyncStatus } from '@/lib/db/server-db';
+import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
+import { hasProfileShortcut, isProfileMode } from '@/lib/auth/profile-registry';
+import { getShortcutSyncStatus, withProfileDatabase } from '@/lib/db/server-db';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const configured = Boolean(process.env.SHORTCUT_API_KEY?.trim());
+export async function GET(request?: Request) {
+  if (isProfileMode()) {
+    const profile = getRequestProfile(request);
+    if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
+    return withProfileDatabase(profile.id, () => readStatus(hasProfileShortcut(profile.id)));
+  }
+  return readStatus(Boolean(process.env.SHORTCUT_API_KEY?.trim()));
+}
+
+async function readStatus(configured: boolean) {
   let connected = false;
   let lastSyncedAt: string | null = null;
 

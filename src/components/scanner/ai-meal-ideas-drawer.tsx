@@ -1,5 +1,6 @@
 "use client";
 
+import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -150,7 +151,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         fiber: summaryToUse.fiber.remaining,
       };
 
-      const res = await fetch('/api/ai/meal-ideas', {
+      const res = await profileFetch('/api/ai/meal-ideas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

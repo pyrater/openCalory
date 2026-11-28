@@ -1,92 +1,55 @@
 import { NextResponse } from 'next/server';
-import {
-  NO_STORE_HEADERS,
-  SYNC_SESSION_COOKIE,
-  SYNC_SESSION_MAX_AGE_SECONDS,
-  createSyncSessionToken,
-  isSyncAuthConfigured,
-  isSyncRequestAuthenticated,
-  verifyPassphrase,
-} from '@/lib/auth/sync-auth';
+import { NO_STORE_HEADERS, SYNC_SESSION_COOKIE, SYNC_SESSION_MAX_AGE_SECONDS, createSyncSessionToken, getBrowserProfile, getRequestProfile, isSyncAuthConfigured, isSyncRequestAuthenticated, readSessionCookie, verifyPassphrase } from '@/lib/auth/sync-auth';
+import { authenticateProfile, checkRateLimit, createSession, isMasterConfigured, isProfileMode, revokeSession } from '@/lib/auth/profile-registry';
 
 export const dynamic = 'force-dynamic';
+const out = (data: object, status = 200) => NextResponse.json(data, { status, headers: NO_STORE_HEADERS });
 
-export async function GET(request?: Request) {
-  const authRequired = isSyncAuthConfigured();
-  const authenticated = isSyncRequestAuthenticated(request);
+export function GET(request?: Request) {
+  if (!isProfileMode()) return out({ authRequired: isSyncAuthConfigured(), authenticated: isSyncRequestAuthenticated(request) });
+  const profile = getBrowserProfile(request);
+  return out({ profileMode: true, profileManagementEnabled: isMasterConfigured(), authRequired: true, authenticated: Boolean(profile), profile });
+}
 
-  return NextResponse.json(
-    { authRequired, authenticated },
-    { status: 200, headers: NO_STORE_HEADERS }
-  );
+function sessionCookie(response: NextResponse, token: string) {
+  response.cookies.set(SYNC_SESSION_COOKIE, token, {
+    httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production',
+    maxAge: token ? SYNC_SESSION_MAX_AGE_SECONDS : 0,
+  });
+  return response;
 }
 
 export async function POST(request: Request) {
-  if (!isSyncAuthConfigured()) {
-    return NextResponse.json(
-      { ok: true, authRequired: false, authenticated: true },
-      { status: 200, headers: NO_STORE_HEADERS }
-    );
+  const household = isProfileMode();
+  if (!household && !isSyncAuthConfigured()) return out({ ok: true, authRequired: false, authenticated: true });
+  if (request.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return out({ ok: false, error: 'Invalid origin' }, 403);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return out({ ok: false, error: 'Invalid JSON request body' }, 400);
+  const passphrase = typeof body.passphrase === 'string' ? body.passphrase : '';
+  if (household) {
+    const scope = 'login:global';
+    if (!checkRateLimit(scope, 'check')) return out({ ok: false, error: 'Too many attempts. Try again later.' }, 429);
+    const profile = authenticateProfile(passphrase);
+    if (!profile) {
+      checkRateLimit(scope, 'fail');
+      return out({ ok: false, error: 'Invalid unlock key', authRequired: true, authenticated: false }, 401);
+    }
+    checkRateLimit(scope, 'reset');
+    const previous = readSessionCookie(request);
+    if (previous) revokeSession(previous);
+    return sessionCookie(out({ ok: true, profileMode: true, authRequired: true, authenticated: true, profile }), createSession(profile.id));
   }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: 'Invalid JSON request body' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return NextResponse.json(
-      { ok: false, error: 'Request body must be a JSON object' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  const { passphrase } = body as { passphrase?: unknown };
-  if (typeof passphrase !== 'string' || !verifyPassphrase(passphrase)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: 'Invalid passphrase',
-        authRequired: true,
-        authenticated: false,
-      },
-      { status: 401, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  const token = createSyncSessionToken();
-  const response = NextResponse.json(
-    { ok: true, authRequired: true, authenticated: true },
-    { status: 200, headers: NO_STORE_HEADERS }
-  );
-  response.cookies.set(SYNC_SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: SYNC_SESSION_MAX_AGE_SECONDS,
-    secure: process.env.NODE_ENV === 'production',
-  });
-  return response;
+  if (!verifyPassphrase(passphrase)) return out({ ok: false, error: 'Invalid passphrase', authRequired: true, authenticated: false }, 401);
+  return sessionCookie(out({ ok: true, authRequired: true, authenticated: true }), createSyncSessionToken());
 }
 
-export async function DELETE() {
+export function DELETE(request?: Request) {
+  if (request?.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return out({ ok: false, error: 'Invalid origin' }, 403);
   const authRequired = isSyncAuthConfigured();
-  const response = NextResponse.json(
-    { ok: true, authRequired, authenticated: !authRequired },
-    { status: 200, headers: NO_STORE_HEADERS }
-  );
-  response.cookies.set(SYNC_SESSION_COOKIE, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-    expires: new Date(0),
-    secure: process.env.NODE_ENV === 'production',
-  });
-  return response;
+  if (isProfileMode()) {
+    if (!getRequestProfile(request)) return out({ ok: false, error: 'Profile session changed' }, 409);
+    const token = readSessionCookie(request);
+    if (token) revokeSession(token);
+  }
+  return sessionCookie(out({ ok: true, authRequired, authenticated: !authRequired }), '');
 }

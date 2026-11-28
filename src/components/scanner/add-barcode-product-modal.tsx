@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Sparkles, Loader2, Save, AlertCircle } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { profileFetch } from '@/lib/auth/profile-client';
 import { compressImageToJpeg } from '@/lib/media/image-compress';
 import { SyncUnlockCard } from '@/components/auth/sync-unlock-modal';
 import { buildServingOptions } from '@/components/recipes/custom-food-modal';
@@ -80,7 +81,7 @@ export function AddBarcodeProductModal({
 
     try {
       const imageDataUrl = await compressImageToJpeg(file, 1024, 0.8);
-      const res = await fetch('/api/ai/label-ocr', {
+      const res = await profileFetch('/api/ai/label-ocr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageDataUrl }),

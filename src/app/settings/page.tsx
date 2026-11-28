@@ -10,6 +10,7 @@ import { AiHealthStatusCard } from "@/components/settings/ai-health-status-card"
 import { CentralDbStatusCard } from "@/components/settings/central-db-status-card";
 import { FoodCatalogCard } from "@/components/settings/food-catalog-card";
 import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shortcut-card";
+import { ProfileSettingsCard } from "@/components/settings/profile-settings-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   PageStagger,
@@ -59,6 +60,8 @@ export default function SettingsPage() {
           </div>
         </header>
         </StaggerItem>
+
+        <ProfileSettingsCard />
 
         {/* Mobile & Tablet Segmented Section Switcher (eliminates 3.7x VH vertical scroll) */}
         <StaggerItem className="lg:hidden">

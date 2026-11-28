@@ -1,5 +1,6 @@
 'use client';
 
+import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Sparkles, RefreshCw, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -22,7 +23,7 @@ export function AiHealthStatusCard() {
   const checkHealth = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/ai/health', {
+      const res = await profileFetch('/api/ai/health', {
         method: 'GET',
         headers: { 'Cache-Control': 'no-cache' },
       });

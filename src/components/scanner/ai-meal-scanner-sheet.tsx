@@ -1,5 +1,6 @@
 "use client";
 
+import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Camera,
@@ -364,7 +365,7 @@ export function AiMealScannerSheet({
 
           let res: Response;
           try {
-            res = await fetch('/api/ai/meal-scan', {
+            res = await profileFetch('/api/ai/meal-scan', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(requestBody),
@@ -761,7 +762,7 @@ export function AiMealScannerSheet({
     setRefineError(null);
 
     try {
-      const res = await fetch('/api/ai/refine', {
+      const res = await profileFetch('/api/ai/refine', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,140 +1,33 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-
+import { PROFILE_HEADER, type ProfileSummary } from './profile-contract';
+import { getSessionProfile, isProfileMode, profileForShortcut } from './profile-registry';
+export { isActiveProfileId } from './profile-registry';
+export { PROFILE_HEADER } from './profile-contract';
+export type { ProfileSummary } from './profile-contract';
 export const SYNC_SESSION_COOKIE = 'opencalory_sync_session';
-export const SYNC_SESSION_MAX_AGE_SECONDS = 2_592_000; // 30 days
-
-export const NO_STORE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
-};
-
-function getSyncAccessKey(): string {
-  return process.env.SYNC_ACCESS_KEY?.trim() ?? '';
+export const SYNC_SESSION_MAX_AGE_SECONDS = 2_592_000;
+export const NO_STORE_HEADERS = { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0' };
+function getSyncAccessKey(): string { return process.env.SYNC_ACCESS_KEY?.trim() ?? ''; }
+function timingSafeEqualStrings(a: string, b: string, key: string): boolean { return crypto.timingSafeEqual(crypto.createHmac('sha256', key).update(a).digest(), crypto.createHmac('sha256', key).update(b).digest()); }
+export function isSyncAuthConfigured(): boolean { return isProfileMode() || getSyncAccessKey().length > 0; }
+export function verifyPassphrase(candidate: string): boolean { const key = getSyncAccessKey(); return Boolean(key && typeof candidate === 'string' && candidate.length && timingSafeEqualStrings(candidate,key,key)); }
+export function createSyncSessionToken(): string { const key=getSyncAccessKey(); if (!key) throw new Error('SYNC_ACCESS_KEY is not configured'); const exp=Date.now()+SYNC_SESSION_MAX_AGE_SECONDS*1000; const nonce=crypto.randomBytes(16).toString('base64url'); const payload=`v1.${exp}.${nonce}`; return `${payload}.${crypto.createHmac('sha256',key).update(payload).digest('base64url')}`; }
+export function verifySyncSessionToken(token: string): boolean { const key=getSyncAccessKey(); if (!key || typeof token!=='string') return false; const parts=token.split('.'); if(parts.length!==4) return false; const [v,exp,nonce,sig]=parts; if(v!=='v1'||!nonce||!sig||!Number.isFinite(Number(exp))||Number(exp)<=Date.now()) return false; const expected=crypto.createHmac('sha256',key).update(`${v}.${exp}.${nonce}`).digest('base64url'); const a=Buffer.from(sig), b=Buffer.from(expected); return a.length===b.length&&crypto.timingSafeEqual(a,b); }
+export function readSessionCookie(request?: Request): string | null {
+  const value = request?.headers.get('cookie')?.split(';').map(pair => pair.trim()).find(pair => pair.startsWith(`${SYNC_SESSION_COOKIE}=`));
+  if (!value) return null;
+  const token = value.slice(SYNC_SESSION_COOKIE.length + 1);
+  return /^[A-Za-z0-9_.-]{1,256}$/.test(token) ? token : null;
 }
-
-function timingSafeEqualStrings(a: string, b: string, hmacKey: string): boolean {
-  const digestA = crypto.createHmac('sha256', hmacKey).update(a, 'utf8').digest();
-  const digestB = crypto.createHmac('sha256', hmacKey).update(b, 'utf8').digest();
-  return crypto.timingSafeEqual(digestA, digestB);
-}
-
-export function isSyncAuthConfigured(): boolean {
-  return getSyncAccessKey().length > 0;
-}
-
-export function verifyPassphrase(candidate: string): boolean {
-  const key = getSyncAccessKey();
-  if (!key || typeof candidate !== 'string' || candidate.length === 0) {
-    return false;
-  }
-  return timingSafeEqualStrings(candidate, key, key);
-}
-
-export function createSyncSessionToken(): string {
-  const key = getSyncAccessKey();
-  if (!key) {
-    throw new Error('SYNC_ACCESS_KEY is not configured');
-  }
-  const expMs = Date.now() + SYNC_SESSION_MAX_AGE_SECONDS * 1000;
-  const nonce = crypto.randomBytes(16).toString('base64url');
-  const payload = `v1.${expMs}.${nonce}`;
-  const sig = crypto
-    .createHmac('sha256', key)
-    .update(payload, 'utf8')
-    .digest('base64url');
-  return `${payload}.${sig}`;
-}
-
-export function verifySyncSessionToken(token: string): boolean {
-  const key = getSyncAccessKey();
-  if (!key || typeof token !== 'string' || token.length === 0) {
-    return false;
-  }
-
-  const parts = token.split('.');
-  if (parts.length !== 4) {
-    return false;
-  }
-
-  const [version, expStr, nonce, sig] = parts;
-  if (version !== 'v1' || !expStr || !nonce || !sig) {
-    return false;
-  }
-
-  const expMs = Number(expStr);
-  if (!Number.isFinite(expMs) || expMs <= Date.now()) {
-    return false;
-  }
-
-  const payload = `${version}.${expStr}.${nonce}`;
-  const expectedSig = crypto
-    .createHmac('sha256', key)
-    .update(payload, 'utf8')
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig, 'utf8');
-  const expectedBuf = Buffer.from(expectedSig, 'utf8');
-  if (sigBuf.length !== expectedBuf.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(sigBuf, expectedBuf);
-}
-
-function extractCookieValue(cookieHeader: string | null, name: string): string | null {
-  if (!cookieHeader) return null;
-  const pairs = cookieHeader.split(';');
-  for (const pair of pairs) {
-    const eqIndex = pair.indexOf('=');
-    if (eqIndex === -1) continue;
-    const key = pair.slice(0, eqIndex).trim();
-    if (key === name) {
-      const rawValue = pair.slice(eqIndex + 1).trim();
-      try {
-        return decodeURIComponent(rawValue);
-      } catch {
-        return rawValue;
-      }
-    }
-  }
-  return null;
-}
-
-function extractBearerToken(authHeader: string | null): string | null {
-  if (!authHeader) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  return match ? match[1].trim() : null;
-}
-
+export function getBrowserProfile(request?: Request): ProfileSummary|null { if(!isProfileMode()||!request)return null; const token=readSessionCookie(request); return token?getSessionProfile(token):null; }
+export function getRequestProfile(request?: Request): ProfileSummary|null { if(!isProfileMode()||!request)return null; const profile=getBrowserProfile(request); return profile && request.headers.get(PROFILE_HEADER)===profile.id?profile:null; }
+export function getShortcutProfile(token: string): ProfileSummary | null { return isProfileMode() ? profileForShortcut(token) : null; }
 export function isSyncRequestAuthenticated(request?: Request): boolean {
-  if (!isSyncAuthConfigured()) {
-    return true;
-  }
-  if (!request) {
-    return false;
-  }
-
-  const bearer = extractBearerToken(request.headers.get('authorization'));
-  if (bearer && verifyPassphrase(bearer)) {
-    return true;
-  }
-
-  const cookieToken = extractCookieValue(
-    request.headers.get('cookie'),
-    SYNC_SESSION_COOKIE
-  );
-  if (cookieToken && verifySyncSessionToken(cookieToken)) {
-    return true;
-  }
-
-  return false;
+ if (!isSyncAuthConfigured()) return true;
+ if (!request) return false;
+ if (isProfileMode()) return Boolean(getRequestProfile(request));
+ const bearer=/^Bearer\s+(.+)$/i.exec(request.headers.get('authorization')?.trim()??'')?.[1]?.trim(); if(bearer&&verifyPassphrase(bearer))return true;
+ const token=readSessionCookie(request); return Boolean(token&&verifySyncSessionToken(token));
 }
-
-export function requireSyncAuth(request?: Request): NextResponse | null {
-  if (isSyncRequestAuthenticated(request)) {
-    return null;
-  }
-  return NextResponse.json(
-    { ok: false, error: 'Unauthorized', authRequired: true },
-    { status: 401, headers: NO_STORE_HEADERS }
-  );
-}
+export function requireSyncAuth(request?: Request): NextResponse|null { return isSyncRequestAuthenticated(request)?null:NextResponse.json({ok:false,error:'Unauthorized',authRequired:true},{status:401,headers:NO_STORE_HEADERS}); }

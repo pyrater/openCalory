@@ -5,9 +5,11 @@ import {
   getAllCentralTables,
   getServerDbStatus,
   syncCentralTables,
+  withProfileDatabase,
   type CentralTableName,
 } from '@/lib/db/server-db';
-import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { NO_STORE_HEADERS, getRequestProfile, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { isProfileMode } from '@/lib/auth/profile-registry';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,10 +23,20 @@ const VALID_TABLES = new Set<CentralTableName>([
 ]);
 const VALID_OPS = new Set(['put', 'delete', 'clear']);
 
-export async function GET(request?: Request) {
+function runScoped(request: Request | undefined, run: () => Promise<NextResponse>) {
   const authError = requireSyncAuth(request);
-  if (authError) return authError;
+  if (authError) return Promise.resolve(authError);
+  if (!isProfileMode()) return run();
+  const profile = getRequestProfile(request);
+  if (!profile) return Promise.resolve(NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS }));
+  return withProfileDatabase(profile.id, run);
+}
 
+export async function GET(request?: Request) {
+  return runScoped(request, readTables);
+}
+
+async function readTables() {
   try {
     const status = getServerDbStatus();
     const data = await getAllCentralTables();
@@ -42,9 +54,10 @@ export async function GET(request?: Request) {
 }
 
 export async function POST(request: Request) {
-  const authError = requireSyncAuth(request);
-  if (authError) return authError;
+  return runScoped(request, () => updateTables(request));
+}
 
+async function updateTables(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
 
