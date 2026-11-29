@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Scale } from "lucide-react";
 import { getActiveProfile, isProfileDocumentLocked, profileFetch, profileSessionLockedEvent } from "@/lib/auth/profile-client";
 import { Button } from "@/components/ui/button";
+import { GarminPersonalSettings } from "./garmin-personal-settings";
 
 type Status = { configured: boolean; lastSyncedAt: string | null };
 const endpoint = "/api/weight/garmin";
@@ -63,7 +64,9 @@ export function GarminSyncCard() {
         <h2 id="garmin-heading" className="text-base font-bold tracking-tight">Garmin scale sync</h2>
       </div>
       {!profile || locked ? <p className="text-xs text-muted-foreground">Sign in to a household profile to set up Garmin sync.</p> : <>
-        <p className="text-xs text-muted-foreground">Each person uses their own Garmin Connect account and their own openCalory sync key. Check that the scale shows your initials before stepping off.</p>
+        <GarminPersonalSettings key={profile.id} profileId={profile.id} />
+        <details className="space-y-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-medium text-foreground">External connector (optional)</summary>
         <p className="text-sm" role="status">{status?.lastSyncedAt ? `Last successful sync: ${new Date(status.lastSyncedAt).toLocaleString()}` : status?.configured ? "Key ready · waiting for the connector" : status ? "Not connected" : error ? "Status unavailable" : "Checking sync status…"}</p>
         {status && <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void change("rotate")}>{status.configured ? "Replace sync key" : "Generate sync key"}</Button>
@@ -78,9 +81,7 @@ export function GarminSyncCard() {
           }}>{copied ? "Copied" : "Copy key"}</Button>
         </div>}
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-        <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer font-medium text-foreground">Connector setup</summary>
-          <p className="mt-2">On an always-on computer, install the connector from this app’s source checkout. Follow <code>docs/garmin-scale.md</code> to sign in to Garmin Connect, paste this profile’s key, and schedule automatic imports. No Garmin password is sent to openCalory.</p>
+          <p>See <code>docs/garmin-scale.md</code> for setup. Use only one connector per profile.</p>
         </details>
       </>}
     </section>

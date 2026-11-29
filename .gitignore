@@ -42,6 +42,8 @@ yarn-error.log*
 next-env.d.ts
 
 # local sqlite database & docker data
+*.garmin-key*
+*.profiles.sqlite*
 opencalory.db
 opencalory.db-journal
 opencalory.db-wal

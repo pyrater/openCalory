@@ -259,7 +259,7 @@ openCalory works with any OpenAI-compatible `/chat/completions` endpoint that su
 
 ### Garmin Index Scale Sync
 
-Household profiles can each generate a write-only Garmin sync key in **Settings → Sync & AI → Garmin scale sync**. Use the [Garmin connector setup guide](docs/garmin-scale.md) to link each profile to its own Garmin Connect account and schedule imports, even when both people use the same scale.
+Each household profile can save its own **Garmin Personal API key** in **Settings → Sync & AI → Garmin scale sync**. A continuously running self-hosted openCalory server imports weigh-ins without a separate connector. To keep the Garmin key off the web server, use the optional external connector with a write-only openCalory sync key. See the [Garmin setup guide](docs/garmin-scale.md) for both options.
 
 ### Apple Health iOS Shortcut Sync
 

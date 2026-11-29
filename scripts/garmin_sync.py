@@ -24,6 +24,51 @@ class ConnectorError(Exception):
     """A sanitized error suitable for displaying to the user."""
 
 
+def garmin_json(path, method, authorization):
+    request = Request('https://personal.connectapi.garmin.com' + path, method=method,
+                      headers={'Authorization': authorization, 'Accept': 'application/json'})
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=30) as response:
+            return json.load(response)
+    except HTTPError as error:
+        if error.code in (401, 403):
+            raise ConnectorError('Garmin rejected authentication. Check or replace your Personal API key.') from None
+        if error.code == 429:
+            raise ConnectorError('Garmin rate limit reached. Wait for the next scheduled sync.') from None
+        raise ConnectorError(f'Garmin Personal API returned HTTP {error.code}.') from None
+
+
+def personal_weights(key, today):
+    response = garmin_json('/personalapitoken-service/personal-api/personal-api-key/token',
+                           'POST', f'ApiKey {key}')
+    token = (response.get('access_token') or response.get('accessToken')) if isinstance(response, dict) else None
+    if not isinstance(token, str) or not re.fullmatch(r'[!-~]+', token):
+        raise ConnectorError('Garmin returned an unexpected access token response.')
+    start = today - timedelta(days=6)
+    rows = garmin_json(f'/weight-service/weight/all/{start.isoformat()}/{today.isoformat()}',
+                       'GET', f'Bearer {token}')
+    if not isinstance(rows, list):
+        raise ConnectorError('Garmin returned an unexpected Personal API weight response.')
+    weights = []
+    for row in rows:
+        try:
+            if not isinstance(row, dict):
+                raise ValueError()
+            timestamp = row['timestampGMT']
+            weight = row['weight']  # Personal API reports kilograms, not grams.
+            if (type(timestamp) not in (int, float) or not 0 < timestamp < 10**15 or int(timestamp) != timestamp
+                    or type(weight) not in (int, float) or not 1 <= weight <= 500):
+                raise ValueError()
+            recorded_at = datetime.fromtimestamp(int(timestamp) / 1000, tz=timezone.utc)
+            # The documented payload has no sample ID. Reserve a leading zero to distinguish it from legacy IDs.
+            weights.append({'sampleId': '0' + str(int(timestamp)), 'date': date.fromisoformat(row['calendarDate']).isoformat(),
+                            'recordedAt': recorded_at.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
+                            'weightKg': weight})
+        except (KeyError, ValueError, TypeError, OverflowError, OSError):
+            raise ConnectorError('Garmin returned an invalid Personal API weight measurement; nothing imported.') from None
+    return weights
+
+
 def endpoint(url):
     parts = urlsplit(url)
     loopback = parts.hostname in ('localhost', '127.0.0.1', '::1')
@@ -79,6 +124,13 @@ def checked_key():
     return key
 
 
+def checked_personal_key():
+    key = getpass('Garmin Personal API key: ')
+    if not re.fullmatch(r'[!-~]{1,4096}', key):
+        raise ConnectorError('Enter the Garmin Personal API key exactly as issued.')
+    return key
+
+
 def upload(url, key, weights):
     request = Request(endpoint(url), method='POST', data=json.dumps({'weights': weights}).encode(),
                       headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'})
@@ -94,10 +146,13 @@ def upload(url, key, weights):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile', required=True, help='Local connector name, e.g. joe or megan')
-    parser.add_argument('action', choices=['connect', 'sync', 'set-key'])
+    parser.add_argument('--personal-api', action='store_true', help='Connect using the official Garmin Personal API')
+    parser.add_argument('action', choices=['connect', 'sync', 'set-key', 'set-garmin-key'])
     args = parser.parse_args()
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,39}', args.profile):
         parser.error('Use a local profile name made of lowercase letters, digits, - and _.')
+    if args.personal_api and args.action != 'connect':
+        parser.error('--personal-api is only used with connect.')
     base = Path.home() / '.opencalory-garmin' / args.profile
     file = base / 'connector.json'
     tokens = base / 'garmin-session'
@@ -112,6 +167,13 @@ def main():
             url = input('openCalory URL: ').strip()
             endpoint(url)
             key = checked_key()
+            if args.personal_api:
+                personal_key = checked_personal_key()
+                personal_weights(personal_key, date.today())
+                base.mkdir(parents=True, exist_ok=True, mode=0o700)
+                write_config(file, {'url': url, 'key': key, 'personal_api_key': personal_key})
+                print('Personal API connector saved. Run sync to verify the first import.')
+                return 0
             email = input('This person’s Garmin Connect email: ').strip()
             password = getpass('Garmin Connect password: ')
             from garminconnect import Garmin
@@ -133,16 +195,28 @@ def main():
                 write_config(file, config)
                 print('Sync key replaced.')
                 return 0
-            from garminconnect import Garmin
-            client = Garmin()
-            client.login(str(tokens))
-            today = client.today()
-            start = today - timedelta(days=6)
-            weights = list(index_weights(client.get_weight_snapshot(start.isoformat(), today.isoformat())))
+            if args.action == 'set-garmin-key':
+                if 'personal_api_key' not in config:
+                    raise ConnectorError('This is a legacy connector. Use a new local slot with --personal-api connect.')
+                personal_key = checked_personal_key()
+                personal_weights(personal_key, date.today())
+                config['personal_api_key'] = personal_key
+                write_config(file, config)
+                print('Garmin Personal API key replaced.')
+                return 0
+            if 'personal_api_key' in config:
+                weights = personal_weights(config['personal_api_key'], date.today())
+            else:
+                from garminconnect import Garmin
+                client = Garmin()
+                client.login(str(tokens))
+                today = client.today()
+                start = today - timedelta(days=6)
+                weights = list(index_weights(client.get_weight_snapshot(start.isoformat(), today.isoformat())))
             imported = 0
             for offset in range(0, max(1, len(weights)), 200):
                 imported += upload(config['url'], config['key'], weights[offset:offset + 200])
-            print(f'Garmin sync complete: {imported} new scale weigh-in(s).')
+            print(f'Garmin sync complete: {imported} new weigh-in(s).')
         return 0
     except ConnectorError as error:
         print(error, file=sys.stderr)
@@ -151,7 +225,7 @@ def main():
         print('Install the Garmin connector requirements first (see docs/garmin-scale.md).', file=sys.stderr)
         return 1
     except Exception:
-        print('Garmin sync failed. Check connectivity and the Garmin session. If the session expired, reconnect.', file=sys.stderr)
+        print('Garmin sync failed. Check connectivity and your connector configuration.', file=sys.stderr)
         return 1
 
 

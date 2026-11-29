@@ -9,6 +9,8 @@ npm-debug.log*
 .env.*
 !.env.example
 opencalory.db*
+**/*.garmin-key*
+**/*.profiles.sqlite*
 macroai.db*
 data/
 coverage/
