@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { consumeTotp, totpEnabled } from '@/lib/auth/profile-totp';
@@ -24,7 +25,7 @@ async function payload(request: Request): Promise<Record<string, unknown> | null
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const error = guard(request);
   if (error) return error;
   const body = await payload(request);
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
   return out({ ok: true, profile: createProfile(name, key) }, 201);
 }
 
-export async function PATCH(request: Request) {
+async function patchHandler(request: Request) {
   const error = guard(request);
   if (error) return error;
   const body = await payload(request);
@@ -69,7 +70,7 @@ export async function PATCH(request: Request) {
   return out({ ok: false, error: 'Unsupported profile update' }, 400);
 }
 
-export async function DELETE(request: Request) {
+async function deleteHandler(request: Request) {
   const error = guard(request);
   if (error) return error;
   const body = await payload(request);
@@ -88,3 +89,9 @@ export async function DELETE(request: Request) {
     return out({ ok: false, revoked: true, error: 'Account disabled. The server could not remove its database file; contact the server administrator.' }, 503);
   }
 }
+
+export const POST = observeApi('profile', postHandler);
+
+export const PATCH = observeApi('profile', patchHandler);
+
+export const DELETE = observeApi('profile', deleteHandler);

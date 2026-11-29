@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
 import { hasProfileShortcut, isProfileMode } from '@/lib/auth/profile-registry';
@@ -5,7 +6,7 @@ import { getShortcutSyncStatus, withProfileDatabase } from '@/lib/db/server-db';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request?: Request) {
+async function getHandler(request?: Request) {
   if (isProfileMode()) {
     const profile = getRequestProfile(request);
     if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
@@ -34,3 +35,5 @@ async function readStatus(configured: boolean) {
     { status: 200, headers: NO_STORE_HEADERS }
   );
 }
+
+export const GET = observeApi('weight', getHandler);

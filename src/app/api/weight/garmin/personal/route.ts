@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { GarminPersonalError, personalStatus, setPersonalKey, syncPersonalWeights } from '@/lib/auth/garmin-personal';
@@ -16,14 +17,14 @@ const actions = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('sync') }),
 ]);
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   try {
     const profile = isProfileMode() && getRequestProfile(request);
     return profile ? out(personalStatus(profile.id)) : denied();
   } catch { return failed(); }
 }
 
-export async function PATCH(request: Request) {
+async function patchHandler(request: Request) {
   const origin = URL.parse(request.headers.get('origin') ?? '');
   if (!origin || !hasValidRequestOrigin(request)) return out({ error: 'Invalid request origin.' }, 403);
   if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))) {
@@ -48,3 +49,7 @@ export async function PATCH(request: Request) {
     return error instanceof GarminPersonalError ? out({ error: error.message }, error.status) : failed();
   }
 }
+
+export const GET = observeApi('garmin_settings', getHandler);
+
+export const PATCH = observeApi('garmin_settings', patchHandler);

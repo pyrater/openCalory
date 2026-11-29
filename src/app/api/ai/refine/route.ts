@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas';
@@ -7,7 +8,7 @@ import type { Micronutrients } from '@/types/nutrition';
 
 export const maxDuration = 60;
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -136,3 +137,5 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export const POST = observeApi('ai_refine', postHandler, true);

@@ -1,3 +1,4 @@
+import { logDiagnostic } from '@/lib/server-diagnostics';
 import { z } from 'zod';
 
 const MICRONUTRIENT_KEYS = [
@@ -218,6 +219,7 @@ export type AiLabelOcrResponse = z.infer<typeof AiLabelOcrResponseSchema>;
  */
 export function parseAiJsonResponse<T>(rawText: string, schema: z.ZodType<T>): T {
   if (typeof rawText !== 'string' || !rawText.trim()) {
+    logDiagnostic('ai_provider', { phase: 'model_output', outcome: 'invalid_response' }, true);
     throw new Error('AI response is empty or not a string');
   }
 
@@ -251,6 +253,7 @@ export function parseAiJsonResponse<T>(rawText: string, schema: z.ZodType<T>): T
   try {
     parsed = JSON.parse(text);
   } catch (err) {
+    logDiagnostic('ai_provider', { phase: 'model_output', outcome: 'invalid_response' }, true);
     throw new Error(
       `Failed to parse AI response as JSON: ${err instanceof Error ? err.message : String(err)}`
     );
@@ -261,6 +264,7 @@ export function parseAiJsonResponse<T>(rawText: string, schema: z.ZodType<T>): T
     const issues = result.error.issues
       .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
       .join(', ');
+    logDiagnostic('ai_provider', { phase: 'model_output', outcome: 'invalid_response' }, true);
     throw new Error(`AI response failed schema validation: ${issues}`);
   }
 

@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import {
   getServerAiConfig,
@@ -9,7 +10,7 @@ import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-export async function GET(request?: Request) {
+async function getHandler(request?: Request) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -58,3 +59,5 @@ export async function GET(request?: Request) {
     );
   }
 }
+
+export const GET = observeApi('ai_health', getHandler, true);

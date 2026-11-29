@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import {
   getServerAiConfig,
@@ -18,7 +19,7 @@ function isFiniteNumber(val: unknown): val is number {
   return typeof val === 'number' && Number.isFinite(val);
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -149,3 +150,5 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export const POST = observeApi('ai_meal_ideas', postHandler, true);

@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextRequest, NextResponse } from 'next/server';
 import { deduplicateSearchResults } from '@/lib/foods/dedup';
 import { searchLiveProviders } from '@/lib/foods/live-providers';
@@ -5,7 +6,7 @@ import { searchServerCatalog } from '@/lib/foods/server-catalog';
 
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function getHandler(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get('q') ?? searchParams.get('query') ?? '').trim();
 
@@ -72,3 +73,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
   );
 }
+
+export const GET = observeApi('food_lookup', getHandler);

@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -31,7 +32,7 @@ function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
     .some((candidate) => candidate === targetBare);
 }
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const active = await getActiveCatalogGzipPath();
   if (!active) {
     return NextResponse.json(
@@ -68,3 +69,5 @@ export async function GET(request: NextRequest) {
     },
   });
 }
+
+export const GET = observeApi('food_lookup', getHandler);

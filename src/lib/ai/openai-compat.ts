@@ -1,4 +1,20 @@
 import { createHash } from 'crypto';
+import { classifyUpstream, logDiagnostic, transportCode } from '@/lib/server-diagnostics';
+
+async function observedProviderFetch(url: string, init: RequestInit, phase: 'ping' | 'completion', signal?: AbortSignal) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  try {
+    const response = await fetch(url, init);
+    logDiagnostic('ai_provider', { phase, outcome: response.ok ? 'ok' : classifyUpstream(response.status), upstreamStatus: response.status, elapsedMs: elapsed() }, !response.ok);
+    return response;
+  } catch (error) {
+    const code = transportCode(error);
+    const outcome = signal?.aborted ? 'cancelled' : code === 'timeout' || code === 'ETIMEDOUT' || code.endsWith('_TIMEOUT') ? 'timeout' : 'connection';
+    logDiagnostic('ai_provider', { phase, outcome, transportCode: code, elapsedMs: elapsed() }, true);
+    throw error;
+  }
+}
 
 export interface AiCandidate {
   apiKey: string;
@@ -412,12 +428,12 @@ async function pingAndSelectCandidates(
         max_tokens: 1,
       };
 
-      fetch(endpoint, {
+      observedProviderFetch(endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
         signal: buildAbortSignal(pingTimeoutMs, externalSignal),
-      })
+      }, 'ping', externalSignal)
         .then(async (res) => {
           if (res.ok) {
             setCandidateHealth(endpoint, candidate, true);
@@ -473,12 +489,12 @@ async function executeCandidateCompletion(
       payload.response_format = { type: 'json_object' };
     }
 
-    return fetch(endpoint, {
+    return observedProviderFetch(endpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
       signal: buildAbortSignal(timeoutMs, options?.signal),
-    });
+    }, 'completion', options?.signal);
   };
 
   const fetchWithRetry = async (useJsonFormat: boolean): Promise<Response> => {
@@ -547,7 +563,12 @@ async function executeCandidateCompletion(
     );
   }
 
-  const data = await res.json();
+  const data = await res.json().catch(error => {
+    const code = transportCode(error);
+    const outcome = options?.signal?.aborted ? 'cancelled' : code === 'timeout' || code.endsWith('_TIMEOUT') ? 'timeout' : 'invalid_response';
+    logDiagnostic('ai_provider', { phase: 'model_output', outcome, upstreamStatus: res.status, transportCode: code }, true);
+    throw error;
+  });
   const content = data?.choices?.[0]?.message?.content;
 
   let textResult: string | null = null;
@@ -563,6 +584,7 @@ async function executeCandidateCompletion(
     return textResult;
   }
 
+  logDiagnostic('ai_provider', { phase: 'model_output', outcome: 'invalid_response', upstreamStatus: res.status }, true);
   throw new AiServiceError('AI returned empty message content', 502);
 }
 

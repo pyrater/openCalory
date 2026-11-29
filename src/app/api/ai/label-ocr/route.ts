@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas';
@@ -5,7 +6,7 @@ import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
 export const maxDuration = 60;
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -90,3 +91,5 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export const POST = observeApi('ai_label_ocr', postHandler, true);

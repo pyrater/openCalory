@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { flushDiagnostics } from '@/lib/server-diagnostics';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -75,4 +76,69 @@ it('saves a write-only Garmin key and imports only into the signed-in household 
   expect((await PATCH(request(owner, save))).status).toBe(200);
   expect(await (await PATCH(request(owner, { action: 'sync' }))).json()).toMatchObject({ imported: 0 });
   expect(await weights(owner)).toEqual([]);
+});
+
+it('logs manual and scheduled sync failures without recording credentials or provider content', async () => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
+  const log = path.join(directory, 'log.txt');
+  vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
+  vi.stubEnv('OPENCALORY_GARMIN_LOG_FILE', log);
+  vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
+  vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', '');
+  getProfiles();
+  const headers = { Origin: 'http://localhost', [PROFILE_HEADER]: 'owner', Cookie: `${SYNC_SESSION_COOKIE}=${createSession('owner')}` };
+  const key = 'fixture-private-garmin-key';
+  const token = 'fixture.private.signature';
+  const privateBody = 'private-provider-content';
+  const request = (body: object) => PATCH(new Request('http://localhost/api/weight/garmin/personal', {
+    method: 'PATCH', headers, body: JSON.stringify(body),
+  }));
+  const fetch = vi.fn(async (url: string) => url.endsWith('/token')
+    ? new Response(token) : new Response(privateBody, { status: 500 }));
+  vi.stubGlobal('fetch', fetch);
+  expect((await request({ action: 'save', key })).status).toBe(200);
+  expect((await request({ action: 'sync' })).status).toBe(502);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001);
+  fetch.mockRejectedValueOnce(new Error(privateBody, { cause: { code: 'ENOTFOUND' } }));
+  await syncDueGarminProfiles();
+
+  expect(fs.existsSync(log)).toBe(false);
+  flushDiagnostics();
+  const text = fs.readFileSync(log, 'utf8');
+  for (const value of [key, token, privateBody, headers.Cookie, 'owner']) expect(text).not.toContain(value);
+  const allRows = text.trim().split('\n').map(line => JSON.parse(line));
+  const rows = allRows.filter(row => row.component === 'garmin_sync');
+  expect(allRows).toContainEqual(expect.objectContaining({ component: 'api', status: 502, requestId: rows[1].requestId }));
+  expect(rows).toMatchObject([
+    { trigger: 'manual', event: 'started' },
+    { trigger: 'manual', event: 'failed', stage: 'weight_lookup', upstreamStatus: 500, status: 502 },
+    { trigger: 'scheduled', event: 'started' },
+    { trigger: 'scheduled', event: 'failed', stage: 'token_exchange', transportCode: 'ENOTFOUND', status: 502 },
+  ]);
+  expect(rows[0].attempt).toBe(rows[1].attempt);
+  expect(rows[2].attempt).toBe(rows[3].attempt);
+  expect(rows[0].attempt).not.toBe(rows[2].attempt);
+  expect(fs.statSync(log).mode & 0o777).toBe(0o600);
+
+  const full = '#'.repeat(1024 * 1024);
+  fs.writeFileSync(log, full);
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/token')
+    ? new Response(token) : Response.json([])));
+  expect((await request({ action: 'save', key })).status).toBe(200);
+  expect((await request({ action: 'sync' })).status).toBe(200);
+  flushDiagnostics();
+  expect(fs.readFileSync(`${log}.1`, 'utf8')).toBe(full);
+  expect(fs.readFileSync(log, 'utf8')).toContain('"event":"succeeded"');
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const live = vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubEnv('OPENCALORY_GARMIN_LOG_FILE', directory);
+  expect((await request({ action: 'save', key })).status).toBe(200);
+  expect((await request({ action: 'sync' })).status).toBe(200);
+  expect(live).toHaveBeenCalledWith(expect.stringContaining('"event":"succeeded"'));
+  const liveCount = live.mock.calls.length;
+  flushDiagnostics();
+  expect(live).toHaveBeenCalledTimes(liveCount);
+  expect(warn).toHaveBeenCalledWith('[diagnostics] file unavailable; events were already printed to stdout');
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(directory);
 });

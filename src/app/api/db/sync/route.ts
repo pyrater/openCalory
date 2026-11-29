@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import {
@@ -32,7 +33,7 @@ function runScoped(request: Request | undefined, run: () => Promise<NextResponse
   return withProfileDatabase(profile.id, run);
 }
 
-export async function GET(request?: Request) {
+async function getHandler(request?: Request) {
   return runScoped(request, readTables);
 }
 
@@ -53,7 +54,7 @@ async function readTables() {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   return runScoped(request, () => updateTables(request));
 }
 
@@ -115,3 +116,7 @@ async function updateTables(request: Request) {
     );
   }
 }
+
+export const GET = observeApi('sync_read', getHandler);
+
+export const POST = observeApi('sync_write', postHandler);

@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { getRequestProfile, NO_STORE_HEADERS, readSessionCookie } from '@/lib/auth/sync-auth';
@@ -13,7 +14,7 @@ export function GET(request: Request) {
   return profile ? out({ enabled: totpEnabled(profile.id) }) : out({ error: 'Unauthorized' }, 401);
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   if (!hasValidRequestOrigin(request)) return out({ error: 'Invalid origin' }, 403);
   const body = await request.json().catch(() => null);
   const profile = getRequestProfile(request);
@@ -42,3 +43,5 @@ export async function POST(request: Request) {
   const uri = `otpauth://totp/${label}?secret=${secret}&issuer=openCalory&algorithm=SHA1&digits=6&period=30`;
   return out({ secret, qrCode: await QRCode.toDataURL(uri, { width: 224, margin: 2, errorCorrectionLevel: 'M' }) });
 }
+
+export const POST = observeApi('auth_totp', postHandler);

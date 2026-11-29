@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { consumeTotp, totpEnabled } from '@/lib/auth/profile-totp';
@@ -21,7 +22,7 @@ function sessionCookie(response: NextResponse, token: string) {
   return response;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const household = isProfileMode();
   if (!household && !isSyncAuthConfigured()) return out({ ok: true, authRequired: false, authenticated: true });
   if (!hasValidRequestOrigin(request)) return out({ ok: false, error: 'Invalid origin' }, 403);
@@ -62,3 +63,5 @@ export function DELETE(request?: Request) {
   }
   return sessionCookie(out({ ok: true, authRequired, authenticated: !authRequired }), '');
 }
+
+export const POST = observeApi('auth_session', postHandler);

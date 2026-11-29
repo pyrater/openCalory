@@ -5,6 +5,11 @@ services:
       dockerfile: Dockerfile
     container_name: opencalory
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"
     ports:
       - "${PORT:-3000}:3000"
     env_file:

@@ -17,3 +17,9 @@ The Garmin key is encrypted in the server-side profile registry and is never sho
 Saving a key opts that profile into server-side polling of recent Garmin weight history. Body-composition metrics are not imported. Manual Garmin weigh-ins may appear because Garmin's API does not identify the source device.
 
 If you previously scheduled an external Garmin connector, stop that job. Its upload endpoint has been removed. Existing weigh-ins and saved Garmin Personal API keys remain in place, although readings imported by the old community client may overlap with new imports.
+
+## Troubleshoot a failed sync
+
+In Docker, click **Sync now**, then check `/app/data/log.txt` in the container (or `log.txt` on the host in the directory mounted at `/app/data`). Each attempt records a UTC timestamp, a random attempt ID, whether it was manual or scheduled, and the stage and HTTP or connection error when it fails. It never records keys, tokens, profile IDs, weigh-ins, or raw Garmin responses.
+
+Allow up to 30 seconds for buffered entries to appear. See [server diagnostics](server-diagnostics.md) for rotation, permissions, and the Docker logs fallback.

@@ -1,3 +1,4 @@
+import { observeApi } from '@/lib/server-diagnostics';
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS, getShortcutProfile } from '@/lib/auth/sync-auth';
@@ -66,7 +67,7 @@ function verifyShortcutApiKey(candidate: string, secret: string): boolean {
   return crypto.timingSafeEqual(digestA, digestB);
 }
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const token = extractBearerToken(request.headers.get('authorization'));
   if (isProfileMode()) {
     const profile = token && getShortcutProfile(token);
@@ -145,3 +146,5 @@ async function readWeight(request: Request) {
     );
   }
 }
+
+export const GET = observeApi('weight', getHandler);
