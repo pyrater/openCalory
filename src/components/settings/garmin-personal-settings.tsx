@@ -48,7 +48,7 @@ export function GarminPersonalSettings({ profileId }: { profileId: string }) {
   }
 
   return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">Use a Personal API key from your own Garmin Connect account. Select Sync now to import your available weight history. After a successful sync, your self-hosted server checks for new weigh-ins about once an hour while it stays running.</p>
+    <p className="text-xs text-muted-foreground">Use a Personal API key from your own Garmin Connect account. Select Sync now to import your available weight history. After the first successful sync, your self-hosted server automatically imports new weigh-ins about once a day while it stays running.</p>
     {status && <>
       <form className="space-y-2" method="post" autoComplete="off" onSubmit={event => void change("save", event)}>
         <label htmlFor="garmin-personal-key" className="block text-sm font-medium">Garmin Personal API key</label>
