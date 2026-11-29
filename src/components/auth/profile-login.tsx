@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { notifyProfileSessionChanged } from '@/lib/auth/profile-client';
 import { PROFILE_KEY_MIN_LENGTH } from '@/lib/auth/profile-contract';
@@ -12,6 +12,9 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (needsCode && !busy) codeInput.current?.focus(); }, [needsCode, busy]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,7 +24,7 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
     const passphrase = fields.get('passphrase');
     const payload = adding
       ? { name: fields.get('name'), passphrase, masterKey: fields.get('masterKey') }
-      : { passphrase };
+      : { passphrase, code: fields.get('code') };
     setBusy(true);
     setMessage('');
     try {
@@ -32,6 +35,12 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
         cache: 'no-store',
       });
       const data = await response.json();
+      if (!adding && data.secondFactorRequired === true) {
+        setNeedsCode(true);
+        setMessage(data.error);
+        if (codeInput.current) codeInput.current.value = '';
+        return;
+      }
       if (!response.ok || !data.ok || (!adding && (!data.profileMode || !data.profile))) {
         setMessage(data.error || 'Could not complete the request.');
         return;
@@ -72,8 +81,14 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
           )}
           <label className="block space-y-1 text-sm">
             <span>{adding ? 'New profile unlock key' : 'Profile unlock key'}</span>
-            <input className={inputClass} name="passphrase" type="password" minLength={adding ? PROFILE_KEY_MIN_LENGTH : undefined} maxLength={256} autoComplete={adding ? 'new-password' : 'current-password'} required disabled={busy} />
+            <input className={inputClass} name="passphrase" type="password" minLength={adding ? PROFILE_KEY_MIN_LENGTH : undefined} maxLength={256} autoComplete={adding ? 'new-password' : 'current-password'} required disabled={busy} onChange={() => { if (needsCode) { setNeedsCode(false); setMessage(''); } }} />
           </label>
+          {!adding && needsCode && (
+            <label className="block space-y-1 text-sm">
+              <span>Authenticator or recovery code</span>
+              <input ref={codeInput} className={inputClass} name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={64} required disabled={busy} />
+            </label>
+          )}
           {adding && (
             <label className="block space-y-1 text-sm">
               <span>Household master key</span>
@@ -84,6 +99,7 @@ export function ProfileLogin({ canAdd, unavailable = false }: { canAdd: boolean;
           {canAdd && (
             <button type="button" className="touch-target w-full rounded-full text-sm font-semibold text-muted-foreground hover:text-foreground" disabled={busy} onClick={() => {
               setAdding(!adding);
+              setNeedsCode(false);
               setMessage('');
             }}>{adding ? 'Back to sign in' : 'Add profile with master key'}</button>
           )}

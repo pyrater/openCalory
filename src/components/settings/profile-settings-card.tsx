@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { UserRound } from 'lucide-react';
 import { getActiveProfile, notifyProfileSessionChanged, profileFetch } from '@/lib/auth/profile-client';
 import { clearActiveBrowserProfile } from '@/lib/db/opencalory-db';
+import { TwoFactorSettings } from './two-factor-settings';
 
 const inputClass = 'h-10 w-full rounded-xl border border-border/60 bg-surface-sub px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 const buttonClass = 'touch-target rounded-full border border-border/60 px-4 py-2 text-sm font-semibold hover:bg-surface-sub disabled:opacity-50';
@@ -16,6 +17,7 @@ export function ProfileSettingsCard() {
   const [message, setMessage] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [shortcutKey, setShortcutKey] = useState('');
+  const [twoFactor, setTwoFactor] = useState<boolean>();
 
   if (!profile) return null;
 
@@ -68,7 +70,7 @@ export function ProfileSettingsCard() {
     const form = event.currentTarget;
     const fields = new FormData(form);
     void perform(async () => {
-      await accountRequest('DELETE', { passphrase: fields.get('passphrase') });
+      await accountRequest('DELETE', { passphrase: fields.get('passphrase'), code: fields.get('code') });
       form.reset();
       try {
         await clearActiveBrowserProfile();
@@ -97,6 +99,7 @@ export function ProfileSettingsCard() {
         </label>
         <button type="submit" className={buttonClass} disabled={busy || !name.trim() || savedName === name.trim()}>Save name</button>
       </form>
+      <TwoFactorSettings onStatusChange={setTwoFactor} />
       <details className="space-y-3 text-sm">
         <summary className="cursor-pointer font-semibold">Account controls</summary>
         <button type="button" className={buttonClass} disabled={busy} onClick={() => void perform(async () => {
@@ -116,6 +119,10 @@ export function ProfileSettingsCard() {
                 <span>Confirm your unlock key</span>
                 <input className={inputClass} type="password" name="passphrase" autoComplete="current-password" maxLength={256} required disabled={busy} />
               </label>
+              {twoFactor !== false && <label className="block space-y-1">
+                <span>Authenticator or recovery code{twoFactor === undefined ? ' (if enabled)' : ''}</span>
+                <input className={inputClass} name="code" autoComplete="one-time-code" maxLength={64} required={twoFactor === true} disabled={busy} />
+              </label>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={buttonClass} disabled={busy} onClick={() => setDeleting(false)}>Cancel</button>
                 <button type="submit" className={`${buttonClass} text-destructive`} disabled={busy}>Permanently delete my account</button>

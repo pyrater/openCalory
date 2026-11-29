@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
+import { consumeTotp, totpEnabled } from '@/lib/auth/profile-totp';
 import { NO_STORE_HEADERS, SYNC_SESSION_COOKIE, SYNC_SESSION_MAX_AGE_SECONDS, createSyncSessionToken, getBrowserProfile, getRequestProfile, isSyncAuthConfigured, isSyncRequestAuthenticated, readSessionCookie, verifyPassphrase } from '@/lib/auth/sync-auth';
 import { authenticateProfile, checkRateLimit, createSession, isMasterConfigured, isProfileMode, revokeSession } from '@/lib/auth/profile-registry';
 
@@ -34,6 +35,13 @@ export async function POST(request: Request) {
     if (!profile) {
       checkRateLimit(scope, 'fail');
       return out({ ok: false, error: 'Invalid unlock key', authRequired: true, authenticated: false }, 401);
+    }
+    if (totpEnabled(profile.id)) {
+      const code = typeof body.code === 'string' && body.code.length <= 64 ? body.code.trim() : '';
+      if (!code || !consumeTotp(profile.id, code)) {
+        if (code) checkRateLimit(scope, 'fail');
+        return out({ secondFactorRequired: true, authenticated: false, error: code ? 'Invalid or already used verification code.' : 'Enter your authenticator code or a recovery code.' }, 401);
+      }
     }
     checkRateLimit(scope, 'reset');
     const previous = readSessionCookie(request);

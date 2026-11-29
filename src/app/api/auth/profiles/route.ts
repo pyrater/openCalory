@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
+import { consumeTotp, totpEnabled } from '@/lib/auth/profile-totp';
 import { PROFILE_KEY_MIN_LENGTH } from '@/lib/auth/profile-contract';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
 import { authenticateProfile, checkRateLimit, createProfile, disableProfile, isProfileMode, renameProfile, rotatePassphrase, rotateShortcut, verifyMasterKey } from '@/lib/auth/profile-registry';
@@ -8,6 +9,10 @@ import { deleteProfileDatabase } from '@/lib/db/server-db';
 export const dynamic = 'force-dynamic';
 const out = (data: object, status = 200) => NextResponse.json(data, { status, headers: NO_STORE_HEADERS });
 const denied = () => out({ ok: false, error: 'Unauthorized' }, 401);
+
+function verifiesSecondFactor(id: string, code: unknown) {
+  return !totpEnabled(id) || (typeof code === 'string' && code.length <= 64 && consumeTotp(id, code));
+}
 
 function guard(request: Request) {
   if (!isProfileMode()) return out({ ok: false, error: 'Profile mode is disabled' }, 404);
@@ -54,9 +59,9 @@ export async function PATCH(request: Request) {
   if (typeof body.passphrase === 'string' && typeof body.newPassphrase === 'string') {
     const scope = `rotate:${profile.id}`;
     if (!checkRateLimit(scope, 'check')) return out({ ok: false, error: 'Too many attempts. Try again later.' }, 429);
-    if (!rotatePassphrase(profile.id, body.passphrase, body.newPassphrase)) {
+    if (!authenticateProfile(body.passphrase, profile.id) || !verifiesSecondFactor(profile.id, body.code) || !rotatePassphrase(profile.id, body.passphrase, body.newPassphrase)) {
       checkRateLimit(scope, 'fail');
-      return out({ ok: false, error: `Incorrect current key or unavailable new key. Use at least ${PROFILE_KEY_MIN_LENGTH} characters.` }, 400);
+      return out({ ok: false, error: `Check your current key, verification code if enabled, and that the new key is unique and at least ${PROFILE_KEY_MIN_LENGTH} characters.` }, 400);
     }
     checkRateLimit(scope, 'reset');
     return out({ ok: true });
@@ -72,9 +77,9 @@ export async function DELETE(request: Request) {
   if (!profile) return denied();
   const scope = `delete:${profile.id}`;
   if (!checkRateLimit(scope, 'check')) return out({ ok: false, error: 'Too many attempts. Try again later.' }, 429);
-  if (typeof body?.passphrase !== 'string' || !disableProfile(profile.id, body.passphrase)) {
+  if (typeof body?.passphrase !== 'string' || !authenticateProfile(body.passphrase, profile.id) || !verifiesSecondFactor(profile.id, body.code) || !disableProfile(profile.id, body.passphrase)) {
     checkRateLimit(scope, 'fail');
-    return out({ ok: false, error: 'Incorrect unlock key.' }, 400);
+    return out({ ok: false, error: 'Check your unlock key and verification code if enabled.' }, 400);
   }
   try {
     await deleteProfileDatabase(profile.id);

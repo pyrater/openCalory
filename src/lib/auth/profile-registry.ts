@@ -10,7 +10,7 @@ export function ownerDatabasePath(): string {
   if(!file||file===':memory:')throw new Error('Profile mode requires a persistent local database');
   return path.resolve(/* turbopackIgnore: true */ process.cwd(), decodeURIComponent(file));
 }
-function db() {
+export function openProfileRegistry() {
   const DatabaseSync=process.getBuiltinModule('node:sqlite')?.DatabaseSync;
   if(!DatabaseSync)throw new Error('Node.js with node:sqlite is required for profile mode');
   const file=ownerDatabasePath(); fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
@@ -19,9 +19,12 @@ function db() {
     CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, shortcut_hash TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, owner INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS garmin_keys(profile_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE);
-    CREATE TABLE IF NOT EXISTS auth_failures(scope TEXT NOT NULL, count INTEGER NOT NULL, reset_at INTEGER NOT NULL, PRIMARY KEY(scope));`);
+    CREATE TABLE IF NOT EXISTS auth_failures(scope TEXT NOT NULL, count INTEGER NOT NULL, reset_at INTEGER NOT NULL, PRIMARY KEY(scope));
+    CREATE TABLE IF NOT EXISTS profile_totp(profile_id TEXT PRIMARY KEY, secret TEXT NOT NULL, setup_session TEXT, expires_at INTEGER, last_step INTEGER NOT NULL DEFAULT -1);
+    CREATE TABLE IF NOT EXISTS profile_recovery_codes(profile_id TEXT NOT NULL, code_hash TEXT NOT NULL, PRIMARY KEY(profile_id, code_hash));`);
   return conn;
 }
+const db = openProfileRegistry;
 function ensureOwner(conn: ReturnType<typeof db>): void {
   conn.prepare("INSERT OR IGNORE INTO profiles(id,name,pass_hash,owner) VALUES('owner','Owner','',1)").run();
 }
@@ -138,6 +141,8 @@ export function disableProfile(id: string, passphrase: string): boolean {
     conn.exec('BEGIN IMMEDIATE');
     conn.prepare("UPDATE profiles SET active=0,name='',pass_hash='',shortcut_hash='' WHERE id=?").run(id);
     conn.prepare('DELETE FROM garmin_keys WHERE profile_id=?').run(id);
+    conn.prepare('DELETE FROM profile_totp WHERE profile_id=?').run(id);
+    conn.prepare('DELETE FROM profile_recovery_codes WHERE profile_id=?').run(id);
     conn.prepare('DELETE FROM sessions WHERE profile_id=?').run(id);
     conn.exec('COMMIT');
     return true;
