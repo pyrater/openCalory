@@ -11,7 +11,7 @@ import { PROFILE_HEADER, SYNC_SESSION_COOKIE } from '@/lib/auth/sync-auth';
 import { applyTableMutation, resetServerDbForTests, withProfileDatabase } from '@/lib/db/server-db';
 
 let directory: string;
-const fixtureWeight = { calendarDate: '2026-06-30', timestampGMT: 1782882000000, weight: 81.35 };
+const fixtureWeight = { calendarDate: '2026-06-30', timestampGMT: 1782882000000, weight: 81_350.125 };
 const fixtureRange = (row: object = fixtureWeight) => ({ dailyWeightSummaries: [{ summaryDate: '2026-06-30', numOfWeightEntries: 1, allWeightMetrics: [row] }] });
 afterEach(() => {
   resetServerDbForTests();
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it('saves a write-only Garmin key and imports only into the signed-in household profile', async () => {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:00:00Z'));
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:00:00Z'));
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
   vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
   vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
@@ -59,12 +59,12 @@ it('saves a write-only Garmin key and imports only into the signed-in household 
   expect(await (await PATCH(request(other, { action: 'sync' }))).json()).toMatchObject({ error: expect.any(String) });
   expect(await (await PATCH(request(owner, { action: 'sync' }))).json()).toMatchObject({ imported: 1 });
   const weights = async (headers: Record<string, string>) => (await (await read(request(headers, undefined, '/api/db/sync'))).json()).tables.weightLogs;
-  expect(await weights(owner)).toMatchObject([{ weightKg: 81.35, date: '2026-06-30', source: 'garmin' }]);
+  expect(await weights(owner)).toMatchObject([{ weightKg: 81.350125, date: '2026-06-30', source: 'garmin' }]);
   expect(await weights(other)).toEqual([]);
   fetch.mockClear();
   await syncDueGarminProfiles();
   expect(fetch).not.toHaveBeenCalled();
-  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001);
+  clock.mockReturnValue(Date.parse('2026-07-02T12:00:01Z'));
   await syncDueGarminProfiles();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(await weights(owner)).toHaveLength(1);
@@ -155,7 +155,8 @@ it.each([
   ['range_shape', '{"privateField":"private provider data"}'],
   ['calendar_date', JSON.stringify(fixtureRange({ ...fixtureWeight, calendarDate: 'private date' }))],
   ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' }))],
-  ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 81350.123 }))],
+  ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 750.123 }))],
+  ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 500_001.123 }))],
   ['weight_invalid', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 'private weight' }))],
 ])('classifies a 200 Garmin decode failure as %s without logging values or importing', async (decodeReason, body) => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
@@ -173,6 +174,7 @@ it.each([
     ? new Response('fixture.private.signature') : new Response(body)));
   expect((await patch({ action: 'save', key: 'fixture-private-garmin-key' })).status).toBe(200);
   expect((await patch({ action: 'sync' })).status).toBe(502);
+  expect((await patch({ action: 'sync' })).status).toBe(429);
   flushDiagnostics();
   const text = fs.readFileSync(path.join(directory, 'log.txt'), 'utf8');
   expect(text.trim().split('\n').map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
@@ -180,7 +182,7 @@ it.each([
   }));
   const terminal = live.mock.calls.flat().join('\n');
   expect(terminal).toContain(`"decodeReason":"${decodeReason}"`);
-  for (const value of ['private', '81350.123', '1782882000000', '2026-06-30']) {
+  for (const value of ['private', '750.123', '500001.123', '81350.125', '1782882000000', '2026-06-30']) {
     expect(text).not.toContain(value);
     expect(terminal).not.toContain(value);
   }
@@ -203,11 +205,11 @@ it('backfills sparse history, then catches up from its checkpoint without import
   const makeReading = (date: string, hour: number, weight: number) => ({
     calendarDate: date, timestampGMT: Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`), weight,
   });
-  const old = makeReading('2023-05-01', 1, 85);
-  const recent = makeReading('2026-06-30', 1, 82);
+  const old = makeReading('2023-05-01', 1, 85_000);
+  const recent = makeReading('2026-06-30', 1, 82_000);
   const sameDay = makeReading('2026-06-30', 2, 81.5);
-  const late = makeReading('2026-06-29', 1, 83);
-  const newReading = makeReading('2027-08-02', 1, 80);
+  const late = makeReading('2026-06-29', 1, 83_000);
+  const newReading = makeReading('2027-08-02', 1, 80_000);
   const readings = [old, recent, sameDay];
   const windows: string[][] = [];
   let failPage = '';
@@ -222,7 +224,9 @@ it('backfills sparse history, then catches up from its checkpoint without import
     return Response.json({
       dailyWeightSummaries: dates.map(summaryDate => {
         const allWeightMetrics = readings.filter(row => row.calendarDate === summaryDate);
-        return { summaryDate, numOfWeightEntries: allWeightMetrics.length, allWeightMetrics };
+        return summaryDate === old.calendarDate
+          ? { summaryDate, numOfWeightEntries: 1, latestWeight: old, allWeightMetrics: null }
+          : { summaryDate, numOfWeightEntries: allWeightMetrics.length, allWeightMetrics };
       }),
       previousDateWeight: readings.filter(row => row.calendarDate < start).at(-1),
       nextDateWeight: makeReading('2028-01-01', 1, 99),
@@ -249,9 +253,9 @@ it('backfills sparse history, then catches up from its checkpoint without import
   await syncDueGarminProfiles();
   expect(windows).toEqual([['2026-08-05', '2027-08-04'], ['2026-06-24', '2026-08-04']]);
   expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([80, 81.5, 82, 83, 85]);
-  clock.mockReturnValue(Date.now() + 3_600_001);
+  clock.mockReturnValue(Date.parse('2027-08-04T12:00:01Z'));
   windows.length = 0;
   await syncDueGarminProfiles();
-  expect(windows).toEqual([['2027-07-27', '2027-08-04']]);
+  expect(windows).toEqual([['2027-07-27', '2027-08-05']]);
   expect(await weights()).toHaveLength(5);
 });

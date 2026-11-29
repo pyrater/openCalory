@@ -6,7 +6,7 @@ openCalory syncs directly with Garmin Connect using the official Garmin Personal
 
 1. Create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) in your own Garmin Connect account.
 2. Sign in to your openCalory household profile over HTTPS (loopback HTTP also works for local development). Open **Settings → Sync & AI → Garmin scale sync**, paste the key into **Garmin Personal API key**, then select **Save Garmin key**.
-3. Select **Sync now** to import available Garmin weight history, then check **Trends** for a known weigh-in. Run this once after upgrading from the older recent-only importer or replacing your key. Once a full sync succeeds, a continuously running server checks Garmin for new weigh-ins about once an hour. Automatic sync is not guaranteed on serverless or sleeping hosts.
+3. Select **Sync now** to import available Garmin weight history, then check **Trends** for a known weigh-in. Run this once after upgrading from the older recent-only importer or replacing your key. Once a full sync succeeds, a continuously running self-hosted server checks whether a pull is due every minute, but makes at most one successful automatic Garmin pull per profile in each rolling 24-hour window. A failed automatic pull retries no sooner than one hour later. Automatic sync is not guaranteed on serverless or sleeping hosts; the next scheduler run catches up after the host returns.
 
 For a shared Garmin Index scale, invite the second person through **Garmin Connect → Garmin Devices → Index → Manage People**. Each person uses their own Garmin account and API key. Check the initials on the scale at every weigh-in: openCalory cannot tell when Garmin assigned a reading to the wrong account.
 

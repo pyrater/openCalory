@@ -8,13 +8,22 @@ import { garminTransportCode, logGarminSync, type GarminSyncStage } from './garm
 const origin = 'https://personal.connectapi.garmin.com';
 const hour = 3_600_000;
 const dayMs = 24 * hour;
+// The scheduler wakes every minute, but profiles only receive one successful
+// automatic pull per day. A failed pull retries after a bounded delay.
+const automaticInterval = dayMs;
+const automaticFailureRetry = hour;
 const pageDays = 365;
 const overlapDays = 7;
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 const shiftDay = (date: string, days: number) => dayOf(Date.parse(date) + days * dayMs);
 const tokenSchema = z.string().max(8192).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
+const gramsPerKg = 1000;
+// The Personal API documents kilograms. Connect range clients also normalize the
+// same endpoint's number from grams. Accept only non-overlapping wire bands.
+const garminWeightKg = z.number().transform(value => value >= gramsPerKg ? value / gramsPerKg : value)
+  .pipe(z.number().min(1).max(500));
 const weightSchema = z.object({
-  calendarDate: z.iso.date(), timestampGMT: z.number().int().positive().max(1e14), weight: z.number().min(1).max(500),
+  calendarDate: z.iso.date(), timestampGMT: z.number().int().positive().max(1e14), weight: garminWeightKg,
 });
 const rangeSchema = z.object({
   dailyWeightSummaries: z.array(z.object({
@@ -243,9 +252,17 @@ export async function syncDueGarminProfiles() {
   const db = openProfileRegistry();
   let ids: string[];
   try {
+    const now = Date.now();
     ids = db.prepare(`SELECT g.profile_id FROM garmin_personal g JOIN profiles p ON p.id=g.profile_id
       JOIN garmin_weight_cursor c ON c.profile_id=g.profile_id
-      WHERE p.active=1 AND g.last_attempt<=? ORDER BY g.last_attempt LIMIT 20`).all(Date.now() - hour).map(row => String(row.profile_id));
+      WHERE p.active=1 AND g.last_attempt<=?
+        AND CASE WHEN g.last_attempt>COALESCE(g.last_success,0)
+          THEN g.last_attempt<=?
+          ELSE COALESCE(g.last_success,0)<=?
+        END
+      ORDER BY g.last_attempt LIMIT 20`)
+      .all(now - automaticFailureRetry, now - automaticFailureRetry, now - automaticInterval)
+      .map(row => String(row.profile_id));
   } finally { db.close(); }
   for (const id of ids) {
     try { await syncPersonalWeights(id, true); }
