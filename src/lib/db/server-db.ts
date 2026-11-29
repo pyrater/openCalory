@@ -42,7 +42,7 @@ export interface ShortcutSyncStatus {
 }
 
 const SHORTCUT_SYNC_METADATA_KEY = 'shortcut_last_sync_at';
-const GARMIN_SYNC_METADATA_KEY = 'garmin_last_sync_at';
+
 
 export interface CentralTablesPayload {
   foodLogs: FoodLogEntry[];
@@ -571,11 +571,8 @@ async function getSyncTimestamp(key: string): Promise<string | null> {
   return typeof row?.value === 'string' ? row.value.trim() || null : null;
 }
 
-export function getGarminSyncTimestamp(): Promise<string | null> {
-  return getSyncTimestamp(GARMIN_SYNC_METADATA_KEY);
-}
-
 export async function importGarminWeights(weights: Array<Pick<WeightLogEntry, 'id' | 'date' | 'recordedAt' | 'weightKg'>>): Promise<number> {
+  if (!weights.length) return 0;
   await ensureServerSchema();
   const now = Date.now();
   const statements: InStatement[] = weights.map(weight => {
@@ -586,13 +583,8 @@ export async function importGarminWeights(weights: Array<Pick<WeightLogEntry, 'i
       args: [item.id, item.date, item.recordedAt, now, now, JSON.stringify(item), `weightLogs:${item.id}`],
     };
   });
-  statements.push({
-    sql: `INSERT INTO server_metadata (key,value,updated_at) VALUES (?,?,?)
-          ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-    args: [GARMIN_SYNC_METADATA_KEY, new Date(now).toISOString(), now],
-  });
   const results = await getLibsqlClient().batch(statements, 'write');
-  return results.slice(0, -1).reduce((sum, result) => sum + result.rowsAffected, 0);
+  return results.reduce((sum, result) => sum + result.rowsAffected, 0);
 }
 
 export async function applyTableMutation(

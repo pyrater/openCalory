@@ -18,7 +18,7 @@ export function openProfileRegistry() {
   conn.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, shortcut_hash TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, owner INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL, expires_at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS garmin_keys(profile_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE);
+
     CREATE TABLE IF NOT EXISTS garmin_personal(profile_id TEXT PRIMARY KEY, secret TEXT NOT NULL, last_attempt INTEGER NOT NULL DEFAULT 0, last_success INTEGER);
     CREATE TABLE IF NOT EXISTS auth_failures(scope TEXT NOT NULL, count INTEGER NOT NULL, reset_at INTEGER NOT NULL, PRIMARY KEY(scope));
     CREATE TABLE IF NOT EXISTS profile_totp(profile_id TEXT PRIMARY KEY, secret TEXT NOT NULL, setup_session TEXT, expires_at INTEGER, last_step INTEGER NOT NULL DEFAULT -1);
@@ -91,36 +91,6 @@ export function hasProfileShortcut(id: string): boolean {
     return Boolean(row && (row.shortcut_hash || (row.owner === 1 && process.env.SHORTCUT_API_KEY?.trim())));
   } finally { conn.close(); }
 }
-export function profileForGarminKey(token: string): ProfileSummary | null {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const conn = db();
-  try {
-    const row = conn.prepare(`SELECT p.id,p.name,p.owner FROM garmin_keys g
-      JOIN profiles p ON p.id=g.profile_id WHERE g.token_hash=? AND p.active=1`).get(tokenHash(token));
-    return row ? summary(row) : null;
-  } finally { conn.close(); }
-}
-
-export function hasGarminKey(id: string): boolean {
-  const conn = db();
-  try { return Boolean(conn.prepare('SELECT 1 FROM garmin_keys WHERE profile_id=?').get(id)); }
-  finally { conn.close(); }
-}
-
-export function setGarminKey(id: string, action: 'rotate' | 'disconnect'): string | null {
-  const conn = db();
-  try {
-    if (action === 'disconnect') {
-      conn.prepare('DELETE FROM garmin_keys WHERE profile_id=?').run(id);
-      return null;
-    }
-    const key = crypto.randomBytes(32).toString('base64url');
-    const result = conn.prepare(`INSERT INTO garmin_keys(profile_id,token_hash)
-      SELECT id,? FROM profiles WHERE id=? AND active=1
-      ON CONFLICT(profile_id) DO UPDATE SET token_hash=excluded.token_hash`).run(tokenHash(key), id);
-    return result.changes ? key : null;
-  } finally { conn.close(); }
-}
 
 export function renameProfile(id:string,name:string):void{const conn=db();try{conn.prepare('UPDATE profiles SET name=? WHERE id=? AND active=1').run(name.trim(),id);}finally{conn.close();}}
 export function rotateShortcut(id:string):string{const token=crypto.randomBytes(32).toString('base64url'),conn=db();try{conn.prepare('UPDATE profiles SET shortcut_hash=? WHERE id=? AND active=1').run(tokenHash(token),id);return token;}finally{conn.close();}}
@@ -141,7 +111,7 @@ export function disableProfile(id: string, passphrase: string): boolean {
   try {
     conn.exec('BEGIN IMMEDIATE');
     conn.prepare("UPDATE profiles SET active=0,name='',pass_hash='',shortcut_hash='' WHERE id=?").run(id);
-    conn.prepare('DELETE FROM garmin_keys WHERE profile_id=?').run(id);
+
     conn.prepare('DELETE FROM profile_totp WHERE profile_id=?').run(id);
     conn.prepare('DELETE FROM garmin_personal WHERE profile_id=?').run(id);
     conn.prepare('DELETE FROM profile_recovery_codes WHERE profile_id=?').run(id);

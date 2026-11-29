@@ -7,7 +7,7 @@ import { GET as read } from '@/app/api/db/sync/route';
 import { createProfile, createSession, getProfiles } from '@/lib/auth/profile-registry';
 import { syncDueGarminProfiles } from '@/lib/auth/garmin-personal';
 import { PROFILE_HEADER, SYNC_SESSION_COOKIE } from '@/lib/auth/sync-auth';
-import { resetServerDbForTests } from '@/lib/db/server-db';
+import { applyTableMutation, resetServerDbForTests, withProfileDatabase } from '@/lib/db/server-db';
 
 let directory: string;
 afterEach(() => {
@@ -33,10 +33,11 @@ it('saves a write-only Garmin key and imports only into the signed-in household 
     expect(init.redirect).toBe('error');
     if (url.endsWith('/token')) {
       expect(new Headers(init.headers).get('Authorization')).toBe(`ApiKey ${key}`);
-      return Response.json({ access_token: 'fixture-access-token' });
+      expect(new Headers(init.headers).get('Accept')).toBe('*/*');
+      return new Response(' fixture.header.signature\n', { headers: { 'Content-Type': 'text/plain' } });
     }
     expect(url).toMatch(/^https:\/\/personal\.connectapi\.garmin\.com\/weight-service\/weight\/all\//);
-    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer fixture-access-token');
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer fixture.header.signature');
     return Response.json([{ calendarDate: '2026-06-30', timestampGMT: 1782882000000, weight: 81.35, bodyFat: 20 }]);
   });
   vi.stubGlobal('fetch', fetch);
@@ -63,9 +64,15 @@ it('saves a write-only Garmin key and imports only into the signed-in household 
   await syncDueGarminProfiles();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(await weights(owner)).toHaveLength(1);
+
   expect(await (await PATCH(request(owner, { action: 'disconnect' }))).json()).toMatchObject({ connected: false });
   fetch.mockClear();
   await syncDueGarminProfiles();
   expect(fetch).not.toHaveBeenCalled();
-  expect(await weights(owner)).toHaveLength(1);
+  const retained = await weights(owner);
+  expect(retained).toHaveLength(1);
+  await withProfileDatabase('owner', () => applyTableMutation({ table: 'weightLogs', op: 'delete', keys: [retained[0].id] }));
+  expect((await PATCH(request(owner, save))).status).toBe(200);
+  expect(await (await PATCH(request(owner, { action: 'sync' }))).json()).toMatchObject({ imported: 0 });
+  expect(await weights(owner)).toEqual([]);
 });

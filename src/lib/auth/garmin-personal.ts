@@ -6,7 +6,7 @@ import { importGarminWeights, withProfileDatabase } from '@/lib/db/server-db';
 
 const origin = 'https://personal.connectapi.garmin.com';
 const hour = 3_600_000;
-const tokenSchema = z.string().regex(/^[!-~]{1,8192}$/);
+const tokenSchema = z.string().max(8192).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
 const weightsSchema = z.array(z.object({
   calendarDate: z.iso.date(), timestampGMT: z.number().int().positive().max(1e14), weight: z.number().min(1).max(500),
 })).max(2000);
@@ -63,28 +63,35 @@ export function setPersonalKey(id: string, key: string | null) {
   } finally { db.close(); }
 }
 
-async function garminJson(path: string, method: string, authorization: string): Promise<unknown> {
-  const response = await fetch(origin + path, {
-    method, headers: { Authorization: authorization, Accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000), redirect: 'error', cache: 'no-store',
-  });
+async function garminRequest(path: string, method: 'POST' | 'GET', authorization: string): Promise<Response> {
+  const stage = method === 'POST' ? 'token exchange' : 'weight lookup';
+  let response: Response;
+  try {
+    response = await fetch(origin + path, {
+      method, headers: { Authorization: authorization, Accept: method === 'POST' ? '*/*' : 'application/json' },
+      signal: AbortSignal.timeout(15_000), redirect: 'error', cache: 'no-store',
+    });
+  } catch {
+    throw new GarminPersonalError(`Could not reach Garmin during ${stage}. Try again later.`, 502);
+  }
   if (response.status === 401 || response.status === 403) {
     throw new GarminPersonalError('Garmin rejected the key. Check it or replace it in Garmin Connect.', 422);
   }
   if (response.status === 429) throw new GarminPersonalError('Garmin is limiting requests. Try again later.', 429);
-  if (!response.ok) throw new GarminPersonalError('Garmin is temporarily unavailable.', 502);
-  return response.json();
+  if (!response.ok) throw new GarminPersonalError(`Garmin ${stage} failed (HTTP ${response.status}).`, 502);
+  return response;
 }
 
 async function fetchWeights(key: string) {
-  const data = await garminJson('/personalapitoken-service/personal-api/personal-api-key/token', 'POST', `ApiKey ${key}`);
-  const tokens = z.object({ access_token: tokenSchema.optional(), accessToken: tokenSchema.optional() }).safeParse(data);
-  const token = tokens.success && (tokens.data.access_token ?? tokens.data.accessToken);
-  if (!token) throw new GarminPersonalError('Garmin returned an unexpected token response.', 502);
+  const exchange = await garminRequest('/personalapitoken-service/personal-api/personal-api-key/token', 'POST', `ApiKey ${key}`);
+  // Garmin's official client reads the response body as a raw JWT, not JSON.
+  const token = tokenSchema.safeParse((await exchange.text().catch(() => '')).trim());
+  if (!token.success) throw new GarminPersonalError('Garmin returned an unexpected token response.', 502);
   // Include the next UTC day so accounts ahead of UTC still receive today's reading.
   const now = new Date();
   const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
-  const parsed = weightsSchema.safeParse(await garminJson(`/weight-service/weight/all/${day(-7)}/${day(1)}`, 'GET', `Bearer ${token}`));
+  const response = await garminRequest(`/weight-service/weight/all/${day(-7)}/${day(1)}`, 'GET', `Bearer ${token.data}`);
+  const parsed = weightsSchema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) throw new GarminPersonalError('Garmin returned unexpected weight data. Nothing was imported.', 502);
   return parsed.data.map(row => ({
     id: `garmin:0${row.timestampGMT}`, date: row.calendarDate,
