@@ -8,7 +8,8 @@ const maxFileBytes = 1024 * 1024;
 const maxQueueBytes = 64 * 1024;
 const reservedBytes = 16 * 1024;
 const flushMs = 30_000;
-type Fields = { operation?: Operation; requestId?: string; attempt?: string; trigger?: 'manual' | 'scheduled'; stage?: string; phase?: 'ping' | 'completion' | 'model_output'; event?: string; outcome?: 'ok' | Failure; elapsedMs?: number; status?: number; upstreamStatus?: number; transportCode?: string; dropped?: number };
+export type GarminDecodeReason = 'body_read_failed' | 'not_json' | 'range_shape' | 'incomplete_day' | 'history_limit' | 'calendar_date' | 'timestamp' | 'weight_above_kg_range' | 'weight_invalid' | 'invalid_row';
+type Fields = { operation?: Operation; requestId?: string; attempt?: string; trigger?: 'manual' | 'scheduled'; stage?: string; phase?: 'ping' | 'completion' | 'model_output'; event?: string; outcome?: 'ok' | Failure; elapsedMs?: number; status?: number; upstreamStatus?: number; transportCode?: string; decodeReason?: GarminDecodeReason; dropped?: number };
 const scopeKey = Symbol.for('openCalory.diagnostics.scope');
 const bufferKey = Symbol.for('openCalory.diagnostics.buffer');
 type BufferState = { file: string; lines: string[]; size: number; dropped: number; timer?: ReturnType<typeof setTimeout>; exitHook: boolean };
@@ -17,8 +18,8 @@ const scope = globalState[scopeKey] ??= new AsyncLocalStorage();
 
 function encode(component: string, fields: Fields): string {
   // Only metadata fields are serialized. Never pass errors, headers, URLs or payloads.
-  const { operation, requestId, attempt, trigger, stage, phase, event, outcome, elapsedMs, status, upstreamStatus, transportCode, dropped } = fields;
-  return JSON.stringify({ time: new Date().toISOString(), component, operation, requestId, attempt, trigger, stage, phase, event, outcome, elapsedMs, status, upstreamStatus, transportCode, dropped }) + '\n';
+  const { operation, requestId, attempt, trigger, stage, phase, event, outcome, elapsedMs, status, upstreamStatus, transportCode, decodeReason, dropped } = fields;
+  return JSON.stringify({ time: new Date().toISOString(), component, operation, requestId, attempt, trigger, stage, phase, event, outcome, elapsedMs, status, upstreamStatus, transportCode, decodeReason, dropped }) + '\n';
 }
 
 export function flushDiagnostics(): void {

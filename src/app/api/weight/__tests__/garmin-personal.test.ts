@@ -11,6 +11,8 @@ import { PROFILE_HEADER, SYNC_SESSION_COOKIE } from '@/lib/auth/sync-auth';
 import { applyTableMutation, resetServerDbForTests, withProfileDatabase } from '@/lib/db/server-db';
 
 let directory: string;
+const fixtureWeight = { calendarDate: '2026-06-30', timestampGMT: 1782882000000, weight: 81.35 };
+const fixtureRange = (row: object = fixtureWeight) => ({ dailyWeightSummaries: [{ summaryDate: '2026-06-30', numOfWeightEntries: 1, allWeightMetrics: [row] }] });
 afterEach(() => {
   resetServerDbForTests();
   vi.unstubAllEnvs();
@@ -20,6 +22,7 @@ afterEach(() => {
 });
 
 it('saves a write-only Garmin key and imports only into the signed-in household profile', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:00:00Z'));
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
   vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
   vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
@@ -37,9 +40,9 @@ it('saves a write-only Garmin key and imports only into the signed-in household 
       expect(new Headers(init.headers).get('Accept')).toBe('*/*');
       return new Response(' fixture.header.signature\n', { headers: { 'Content-Type': 'text/plain' } });
     }
-    expect(url).toMatch(/^https:\/\/personal\.connectapi\.garmin\.com\/weight-service\/weight\/all\//);
+    expect(url).toMatch(/^https:\/\/personal\.connectapi\.garmin\.com\/weight-service\/weight\/range\/.*\?includeAll=true$/);
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer fixture.header.signature');
-    return Response.json([{ calendarDate: '2026-06-30', timestampGMT: 1782882000000, weight: 81.35, bodyFat: 20 }]);
+    return Response.json(fixtureRange({ ...fixtureWeight, bodyFat: 20 }));
   });
   vi.stubGlobal('fetch', fetch);
   const request = (headers: Record<string, string>, body?: object, route = '/api/weight/garmin/personal') =>
@@ -82,7 +85,7 @@ it('logs manual and scheduled sync failures without recording credentials or pro
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
   const log = path.join(directory, 'log.txt');
   vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
-  vi.stubEnv('OPENCALORY_GARMIN_LOG_FILE', log);
+
   vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
   vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', '');
   getProfiles();
@@ -97,6 +100,10 @@ it('logs manual and scheduled sync failures without recording credentials or pro
     ? new Response(token) : new Response(privateBody, { status: 500 }));
   vi.stubGlobal('fetch', fetch);
   expect((await request({ action: 'save', key })).status).toBe(200);
+  fetch.mockResolvedValueOnce(new Response(token)).mockResolvedValueOnce(Response.json({ dailyWeightSummaries: [] }));
+  expect((await request({ action: 'sync' })).status).toBe(200);
+  vi.stubEnv('OPENCALORY_GARMIN_LOG_FILE', log);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_001);
   expect((await request({ action: 'sync' })).status).toBe(502);
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001);
   fetch.mockRejectedValueOnce(new Error(privateBody, { cause: { code: 'ENOTFOUND' } }));
@@ -123,7 +130,7 @@ it('logs manual and scheduled sync failures without recording credentials or pro
   const full = '#'.repeat(1024 * 1024);
   fs.writeFileSync(log, full);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/token')
-    ? new Response(token) : Response.json([])));
+    ? new Response(token) : Response.json({ dailyWeightSummaries: [] })));
   expect((await request({ action: 'save', key })).status).toBe(200);
   expect((await request({ action: 'sync' })).status).toBe(200);
   flushDiagnostics();
@@ -141,4 +148,110 @@ it('logs manual and scheduled sync failures without recording credentials or pro
   expect(live).toHaveBeenCalledTimes(liveCount);
   expect(warn).toHaveBeenCalledWith('[diagnostics] file unavailable; events were already printed to stdout');
   expect(JSON.stringify(warn.mock.calls)).not.toContain(directory);
+});
+
+it.each([
+  ['not_json', 'private non-JSON body'],
+  ['range_shape', '{"privateField":"private provider data"}'],
+  ['calendar_date', JSON.stringify(fixtureRange({ ...fixtureWeight, calendarDate: 'private date' }))],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' }))],
+  ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 81350.123 }))],
+  ['weight_invalid', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 'private weight' }))],
+])('classifies a 200 Garmin decode failure as %s without logging values or importing', async (decodeReason, body) => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
+  vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
+  vi.stubEnv('OPENCALORY_LOG_FILE', path.join(directory, 'log.txt'));
+  vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
+  vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', '');
+  getProfiles();
+  const headers = { Origin: 'http://localhost', [PROFILE_HEADER]: 'owner', Cookie: `${SYNC_SESSION_COOKIE}=${createSession('owner')}` };
+  const patch = (body: object) => PATCH(new Request('http://localhost/api/weight/garmin/personal', {
+    method: 'PATCH', headers, body: JSON.stringify(body),
+  }));
+  const live = vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/token')
+    ? new Response('fixture.private.signature') : new Response(body)));
+  expect((await patch({ action: 'save', key: 'fixture-private-garmin-key' })).status).toBe(200);
+  expect((await patch({ action: 'sync' })).status).toBe(502);
+  flushDiagnostics();
+  const text = fs.readFileSync(path.join(directory, 'log.txt'), 'utf8');
+  expect(text.trim().split('\n').map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
+    stage: 'weight_decode', upstreamStatus: 200, decodeReason,
+  }));
+  const terminal = live.mock.calls.flat().join('\n');
+  expect(terminal).toContain(`"decodeReason":"${decodeReason}"`);
+  for (const value of ['private', '81350.123', '1782882000000', '2026-06-30']) {
+    expect(text).not.toContain(value);
+    expect(terminal).not.toContain(value);
+  }
+  const snapshot = await read(new Request('http://localhost/api/db/sync', { headers }));
+  expect((await snapshot.json()).tables.weightLogs).toEqual([]);
+});
+
+it('backfills sparse history, then catches up from its checkpoint without importing adjacent weights or duplicates', async () => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
+  vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
+  vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
+  vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', '');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:00:00Z'));
+  getProfiles();
+  const headers = { Origin: 'http://localhost', [PROFILE_HEADER]: 'owner', Cookie: `${SYNC_SESSION_COOKIE}=${createSession('owner')}` };
+  const patch = (body: object) => PATCH(new Request('http://localhost/api/weight/garmin/personal', {
+    method: 'PATCH', headers, body: JSON.stringify(body),
+  }));
+  const weights = async () => (await (await read(new Request('http://localhost/api/db/sync', { headers }))).json()).tables.weightLogs;
+  const makeReading = (date: string, hour: number, weight: number) => ({
+    calendarDate: date, timestampGMT: Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`), weight,
+  });
+  const old = makeReading('2023-05-01', 1, 85);
+  const recent = makeReading('2026-06-30', 1, 82);
+  const sameDay = makeReading('2026-06-30', 2, 81.5);
+  const late = makeReading('2026-06-29', 1, 83);
+  const newReading = makeReading('2027-08-02', 1, 80);
+  const readings = [old, recent, sameDay];
+  const windows: string[][] = [];
+  let failPage = '';
+  vi.stubGlobal('fetch', vi.fn(async (raw: string) => {
+    if (raw.endsWith('/token')) return new Response('fixture.private.signature');
+    const url = new URL(raw);
+    const [start, end] = url.pathname.split('/').slice(-2);
+    expect(url.search).toBe('?includeAll=true');
+    windows.push([start, end]);
+    if (end === failPage) return new Response('', { status: 503 });
+    const dates = [...new Set(readings.filter(row => row.calendarDate >= start && row.calendarDate <= end).map(row => row.calendarDate))];
+    return Response.json({
+      dailyWeightSummaries: dates.map(summaryDate => {
+        const allWeightMetrics = readings.filter(row => row.calendarDate === summaryDate);
+        return { summaryDate, numOfWeightEntries: allWeightMetrics.length, allWeightMetrics };
+      }),
+      previousDateWeight: readings.filter(row => row.calendarDate < start).at(-1),
+      nextDateWeight: makeReading('2028-01-01', 1, 99),
+      totalAverage: { weight: 99 },
+    });
+  }));
+  expect((await patch({ action: 'save', key: 'fixture-private-garmin-key' })).status).toBe(200);
+  await syncDueGarminProfiles();
+  expect(windows).toEqual([]);
+  failPage = '2023-05-01';
+  expect((await patch({ action: 'sync' })).status).toBe(502);
+  expect(await weights()).toEqual([]);
+  failPage = '';
+  clock.mockReturnValue(Date.now() + 60_001);
+  windows.length = 0;
+  expect(await (await patch({ action: 'sync' })).json()).toMatchObject({ imported: 3 });
+  expect(windows.map(([, end]) => end)).toEqual(['2026-07-02', old.calendarDate]);
+  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([81.5, 82, 85]);
+
+  readings.push(late, newReading);
+  clock.mockReturnValue(Date.parse('2027-08-03T12:00:00Z'));
+  headers.Cookie = `${SYNC_SESSION_COOKIE}=${createSession('owner')}`;
+  windows.length = 0;
+  await syncDueGarminProfiles();
+  expect(windows).toEqual([['2026-08-05', '2027-08-04'], ['2026-06-24', '2026-08-04']]);
+  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([80, 81.5, 82, 83, 85]);
+  clock.mockReturnValue(Date.now() + 3_600_001);
+  windows.length = 0;
+  await syncDueGarminProfiles();
+  expect(windows).toEqual([['2027-07-27', '2027-08-04']]);
+  expect(await weights()).toHaveLength(5);
 });

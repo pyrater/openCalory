@@ -40,7 +40,7 @@ export function GarminPersonalSettings({ profileId }: { profileId: string }) {
       if (isProfileDocumentLocked() || getActiveProfile()?.id !== profileId) return;
       if (!response.ok) { setError(data.error ?? "Could not update Garmin sync."); return; }
       setStatus(data);
-      setNotice(action === "save" ? "Key saved. Select Sync now to check your connection."
+      setNotice(action === "save" ? "Key saved. Select Sync now to import your Garmin weight history."
         : action === "disconnect" ? "Garmin Personal API disconnected."
           : `Sync complete · ${data.imported} new ${data.imported === 1 ? "weigh-in" : "weigh-ins"}.`);
     } catch { setError("Could not update Garmin sync. Try again."); }
@@ -48,7 +48,7 @@ export function GarminPersonalSettings({ profileId }: { profileId: string }) {
   }
 
   return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">Use a Personal API key from your own Garmin Connect account. On a self-hosted server that stays running, openCalory checks for weigh-ins about once an hour, even when this page is closed.</p>
+    <p className="text-xs text-muted-foreground">Use a Personal API key from your own Garmin Connect account. Select Sync now to import your available weight history. After a successful sync, your self-hosted server checks for new weigh-ins about once an hour while it stays running.</p>
     {status && <>
       <form className="space-y-2" method="post" autoComplete="off" onSubmit={event => void change("save", event)}>
         <label htmlFor="garmin-personal-key" className="block text-sm font-medium">Garmin Personal API key</label>

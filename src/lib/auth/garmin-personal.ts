@@ -7,10 +7,24 @@ import { garminTransportCode, logGarminSync, type GarminSyncStage } from './garm
 
 const origin = 'https://personal.connectapi.garmin.com';
 const hour = 3_600_000;
+const dayMs = 24 * hour;
+const pageDays = 365;
+const overlapDays = 7;
+const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
+const shiftDay = (date: string, days: number) => dayOf(Date.parse(date) + days * dayMs);
 const tokenSchema = z.string().max(8192).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
-const weightsSchema = z.array(z.object({
+const weightSchema = z.object({
   calendarDate: z.iso.date(), timestampGMT: z.number().int().positive().max(1e14), weight: z.number().min(1).max(500),
-})).max(2000);
+});
+const rangeSchema = z.object({
+  dailyWeightSummaries: z.array(z.object({
+    summaryDate: z.iso.date(), numOfWeightEntries: z.number().int().nonnegative().optional(),
+    allWeightMetrics: z.array(weightSchema).max(2000).nullish(), latestWeight: z.unknown().optional(),
+  })).max(pageDays),
+  previousDateWeight: z.object({ calendarDate: z.iso.date() }).nullish(),
+});
+type Reading = Parameters<typeof importGarminWeights>[0][number];
+const activeSyncs = new Set<string>();
 
 export class GarminPersonalError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -58,9 +72,15 @@ export function setPersonalKey(id: string, key: string | null) {
   const db = openProfileRegistry();
   try {
     if (key === null) db.prepare('DELETE FROM garmin_personal WHERE profile_id=?').run(id);
-    else db.prepare(`INSERT INTO garmin_personal(profile_id,secret)
-      SELECT id,? FROM profiles WHERE id=? AND active=1
-      ON CONFLICT(profile_id) DO UPDATE SET secret=excluded.secret,last_attempt=0`).run(seal(id, key), id);
+    else {
+      const secret = seal(id, key);
+      db.exec('BEGIN IMMEDIATE');
+      db.prepare(`INSERT INTO garmin_personal(profile_id,secret)
+        SELECT id,? FROM profiles WHERE id=? AND active=1
+        ON CONFLICT(profile_id) DO UPDATE SET secret=excluded.secret,last_attempt=0,last_success=NULL`).run(secret, id);
+      db.prepare('DELETE FROM garmin_weight_cursor WHERE profile_id=?').run(id);
+      db.exec('COMMIT');
+    }
   } finally { db.close(); }
 }
 
@@ -87,23 +107,81 @@ async function garminRequest(path: string, method: 'POST' | 'GET', authorization
   return response;
 }
 
-async function fetchWeights(key: string, diagnostics: GarminSyncStage) {
+async function exchangeToken(key: string, diagnostics: GarminSyncStage) {
   const exchange = await garminRequest('/personalapitoken-service/personal-api/personal-api-key/token', 'POST', `ApiKey ${key}`, diagnostics);
   // Garmin's official client reads the response body as a raw JWT, not JSON.
   diagnostics.stage = 'token_decode';
   const token = tokenSchema.safeParse((await exchange.text().catch(() => '')).trim());
   if (!token.success) throw new GarminPersonalError('Garmin returned an unexpected token response.', 502);
-  // Include the next UTC day so accounts ahead of UTC still receive today's reading.
-  const now = new Date();
-  const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
-  const response = await garminRequest(`/weight-service/weight/all/${day(-7)}/${day(1)}`, 'GET', `Bearer ${token.data}`, diagnostics);
+  return token.data;
+}
+
+async function fetchWeightPage(token: string, start: string, end: string, diagnostics: GarminSyncStage) {
+  const response = await garminRequest(`/weight-service/weight/range/${start}/${end}?includeAll=true`, 'GET', `Bearer ${token}`, diagnostics);
   diagnostics.stage = 'weight_decode';
-  const parsed = weightsSchema.safeParse(await response.json().catch(() => null));
-  if (!parsed.success) throw new GarminPersonalError('Garmin returned unexpected weight data. Nothing was imported.', 502);
-  return parsed.data.map(row => ({
-    id: `garmin:0${row.timestampGMT}`, date: row.calendarDate,
-    weightKg: row.weight, recordedAt: new Date(row.timestampGMT).toISOString(),
-  }));
+  const decodeError = (reason: NonNullable<GarminSyncStage['decodeReason']>): never => {
+    diagnostics.decodeReason = reason;
+    throw new GarminPersonalError('Garmin returned unexpected weight data. Nothing was imported.', 502);
+  };
+  const payload: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return decodeError('not_json');
+    diagnostics.transportCode = garminTransportCode(error);
+    return decodeError('body_read_failed');
+  });
+  const invalid = (issue: z.core.$ZodIssue | undefined) => {
+    const field = issue?.path.at(-1);
+    if (field === 'calendarDate') return decodeError('calendar_date');
+    if (field === 'timestampGMT') return decodeError('timestamp');
+    if (field === 'weight') return decodeError(issue?.code === 'too_big' ? 'weight_above_kg_range' : 'weight_invalid');
+    return decodeError(field === 'dailyWeightSummaries' || !issue?.path.length ? 'range_shape' : 'invalid_row');
+  };
+  const parsed = rangeSchema.safeParse(payload);
+  if (!parsed.success) return invalid(parsed.error.issues[0]);
+  const rows: Reading[] = [];
+  for (const summary of parsed.data.dailyWeightSummaries) {
+    if (summary.summaryDate < start || summary.summaryDate > end) return decodeError('range_shape');
+    let weights = summary.allWeightMetrics ?? [];
+    if (!weights.length && summary.numOfWeightEntries === 1) {
+      const latest = weightSchema.safeParse(summary.latestWeight);
+      if (!latest.success) return invalid(latest.error.issues[0]);
+      weights = [latest.data];
+    }
+    if ((summary.numOfWeightEntries !== undefined && weights.length !== summary.numOfWeightEntries)
+        || (!weights.length && summary.numOfWeightEntries !== 0)) return decodeError('incomplete_day');
+    for (const row of weights) {
+      if (row.calendarDate !== summary.summaryDate) return decodeError('calendar_date');
+      rows.push({ id: `garmin:0${row.timestampGMT}`, date: row.calendarDate,
+        weightKg: row.weight, recordedAt: new Date(row.timestampGMT).toISOString() });
+    }
+  }
+  const previous = parsed.data.previousDateWeight?.calendarDate;
+  if (previous && previous >= start) return decodeError('range_shape');
+  return { rows, previous };
+}
+
+async function fetchWeights(key: string, today: string, cursor: string | undefined, diagnostics: GarminSyncStage) {
+  const token = await exchangeToken(key, diagnostics);
+  const lower = cursor ? shiftDay(cursor < today ? cursor : today, -overlapDays) : undefined;
+  const readings = new Map<string, Reading>();
+  // Include tomorrow UTC for accounts already on the next local calendar day.
+  let end = shiftDay(today, 1);
+  for (let page = 0; page < 100; page++) {
+    const windowStart = shiftDay(end, 1 - pageDays);
+    const start = lower && lower > windowStart ? lower : windowStart;
+    const { rows, previous } = await fetchWeightPage(token, start, end, diagnostics);
+    for (const row of rows) readings.set(row.id, row);
+    if (readings.size > 50_000) break;
+    // Adjacent weights are pointers only, never imported outside their requested window.
+    if (lower) {
+      if (start === lower) return [...readings.values()];
+      end = shiftDay(start, -1);
+    } else {
+      if (!previous) return [...readings.values()];
+      end = previous;
+    }
+  }
+  diagnostics.decodeReason = 'history_limit';
+  throw new GarminPersonalError('Garmin history exceeded the sync safety limit. Nothing was imported.', 502);
 }
 
 export async function syncPersonalWeights(id: string, automatic = false): Promise<number> {
@@ -113,11 +191,18 @@ export async function syncPersonalWeights(id: string, automatic = false): Promis
   const diagnostics: GarminSyncStage = { stage: 'registry' };
   logGarminSync({ ...attempt, event: 'started' });
   let db: ReturnType<typeof openProfileRegistry> | undefined;
+  let held = false;
   try {
     db = openProfileRegistry();
     diagnostics.stage = 'claim';
+    if (activeSyncs.has(id)) throw new GarminPersonalError('Garmin sync is already in progress.', 429);
+    activeSyncs.add(id);
+    held = true;
     const now = Date.now();
-    const row = db.prepare(`UPDATE garmin_personal SET last_attempt=? WHERE profile_id=? AND last_attempt<=?
+    const cursor = db.prepare('SELECT synced_day FROM garmin_weight_cursor WHERE profile_id=?').get(id)?.synced_day;
+    if (automatic && typeof cursor !== 'string') return 0;
+    const row = db.prepare(`UPDATE garmin_personal SET last_attempt=? WHERE profile_id=?
+      AND (last_attempt=0 OR last_attempt<=?)
       AND EXISTS (SELECT 1 FROM profiles WHERE id=? AND active=1) RETURNING secret`)
       .get(now, id, now - (automatic ? hour : 60_000), id);
     if (!row) {
@@ -126,7 +211,8 @@ export async function syncPersonalWeights(id: string, automatic = false): Promis
     }
     const secret = String(row.secret);
     diagnostics.stage = 'read_saved_key';
-    const weights = await fetchWeights(unseal(id, secret), diagnostics);
+    const today = dayOf(now);
+    const weights = await fetchWeights(unseal(id, secret), today, automatic ? String(cursor) : undefined, diagnostics);
     diagnostics.stage = 'verify_connection';
     if (!db.prepare('SELECT 1 FROM garmin_personal WHERE profile_id=? AND secret=?').get(id, secret)) {
       throw new GarminPersonalError('Garmin connection changed. No readings were imported.', 409);
@@ -134,13 +220,22 @@ export async function syncPersonalWeights(id: string, automatic = false): Promis
     diagnostics.stage = 'import_weights';
     const imported = await withProfileDatabase(id, () => importGarminWeights(weights));
     diagnostics.stage = 'save_sync_status';
-    db.prepare('UPDATE garmin_personal SET last_success=? WHERE profile_id=? AND secret=?').run(Date.now(), id, secret);
+    db.exec('BEGIN IMMEDIATE');
+    const updated = db.prepare('UPDATE garmin_personal SET last_success=? WHERE profile_id=? AND secret=?').run(Date.now(), id, secret);
+    if (updated.changes) {
+      db.prepare(`INSERT INTO garmin_weight_cursor(profile_id,synced_day) VALUES(?,?)
+        ON CONFLICT(profile_id) DO UPDATE SET synced_day=excluded.synced_day`).run(id, today);
+    }
+    db.exec('COMMIT');
     logGarminSync({ ...attempt, event: 'succeeded', elapsedMs: elapsed() });
     return imported;
   } catch (error) {
     logGarminSync({ ...attempt, ...diagnostics, event: 'failed', elapsedMs: elapsed(), status: error instanceof GarminPersonalError ? error.status : 503 });
     throw error;
-  } finally { db?.close(); }
+  } finally {
+    if (held) activeSyncs.delete(id);
+    db?.close();
+  }
 }
 
 export async function syncDueGarminProfiles() {
@@ -149,6 +244,7 @@ export async function syncDueGarminProfiles() {
   let ids: string[];
   try {
     ids = db.prepare(`SELECT g.profile_id FROM garmin_personal g JOIN profiles p ON p.id=g.profile_id
+      JOIN garmin_weight_cursor c ON c.profile_id=g.profile_id
       WHERE p.active=1 AND g.last_attempt<=? ORDER BY g.last_attempt LIMIT 20`).all(Date.now() - hour).map(row => String(row.profile_id));
   } finally { db.close(); }
   for (const id of ids) {

@@ -1,9 +1,10 @@
-import { logDiagnostic, transportCode } from '../server-diagnostics';
+import { logDiagnostic, transportCode, type GarminDecodeReason } from '../server-diagnostics';
 
 export interface GarminSyncStage {
   stage: 'registry' | 'claim' | 'read_saved_key' | 'token_exchange' | 'token_decode' | 'weight_lookup' | 'weight_decode' | 'verify_connection' | 'import_weights' | 'save_sync_status';
   upstreamStatus?: number;
   transportCode?: ReturnType<typeof transportCode>;
+  decodeReason?: GarminDecodeReason;
 }
 
 type GarminSyncEvent = { attempt: string; trigger: 'manual' | 'scheduled' } & (
