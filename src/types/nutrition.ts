@@ -127,7 +127,7 @@ export interface WeightLogEntry {
   date: string;
   weightKg: number;
   note?: string;
-  source: 'manual' | 'apple_health';
+  source: 'manual' | 'apple_health' | 'garmin';
   recordedAt: string;
   createdAt: number;
   updatedAt: number;

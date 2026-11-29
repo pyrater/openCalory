@@ -10,6 +10,7 @@ import { AiHealthStatusCard } from "@/components/settings/ai-health-status-card"
 import { CentralDbStatusCard } from "@/components/settings/central-db-status-card";
 import { FoodCatalogCard } from "@/components/settings/food-catalog-card";
 import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shortcut-card";
+import { GarminSyncCard } from "@/components/settings/garmin-sync-card";
 import { ProfileSettingsCard } from "@/components/settings/profile-settings-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -169,6 +170,10 @@ export default function SettingsPage() {
               }`}
             >
               <AppleHealthShortcutCard />
+            </div>
+
+            <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
+              <GarminSyncCard />
             </div>
 
             {/* Food Database Catalog, Importer & ODbL Attribution */}

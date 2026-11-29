@@ -257,6 +257,10 @@ openCalory works with any OpenAI-compatible `/chat/completions` endpoint that su
 - **Google Gemini (OpenAI compatibility endpoint):** `AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `AI_MODEL=gemini-2.5-flash`
 - **Local Ollama / vLLM:** `AI_BASE_URL=http://localhost:11434/v1`, `AI_API_KEY=ollama`, `AI_MODEL=llama3.2-vision`
 
+### Garmin Index Scale Sync
+
+Household profiles can each generate a write-only Garmin sync key in **Settings → Sync & AI → Garmin scale sync**. Use the [Garmin connector setup guide](docs/garmin-scale.md) to link each profile to its own Garmin Connect account and schedule imports, even when both people use the same scale.
+
 ### Apple Health iOS Shortcut Sync
 
 If you set `SHORTCUT_API_KEY`, open **Settings → Apple Health iOS Shortcut** in the app for a copy-paste 5-step iOS Personal Automation guide. The endpoint:

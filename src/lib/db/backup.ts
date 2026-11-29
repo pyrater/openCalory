@@ -179,7 +179,7 @@ export const WeightLogEntrySchema = z.object({
   date: z.string(),
   weightKg: z.number(),
   note: z.string().optional(),
-  source: z.enum(['manual', 'apple_health']),
+  source: z.enum(['manual', 'apple_health', 'garmin']),
   recordedAt: z.string(),
   createdAt: z.number(),
   updatedAt: z.number(),

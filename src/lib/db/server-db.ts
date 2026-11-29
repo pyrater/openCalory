@@ -42,6 +42,7 @@ export interface ShortcutSyncStatus {
 }
 
 const SHORTCUT_SYNC_METADATA_KEY = 'shortcut_last_sync_at';
+const GARMIN_SYNC_METADATA_KEY = 'garmin_last_sync_at';
 
 export interface CentralTablesPayload {
   foodLogs: FoodLogEntry[];
@@ -555,21 +556,43 @@ export async function recordShortcutSyncTimestamp(
 }
 
 export async function getShortcutSyncStatus(): Promise<ShortcutSyncStatus> {
+  const lastSyncedAt = await getSyncTimestamp(SHORTCUT_SYNC_METADATA_KEY);
+  return { connected: lastSyncedAt !== null, lastSyncedAt };
+}
+
+async function getSyncTimestamp(key: string): Promise<string | null> {
   await ensureServerSchema();
   const client = getLibsqlClient();
   const res = await client.execute({
     sql: 'SELECT value FROM server_metadata WHERE key = ? LIMIT 1',
-    args: [SHORTCUT_SYNC_METADATA_KEY],
+    args: [key],
   });
   const row = res.rows[0] as Record<string, unknown> | undefined;
-  const lastSyncedAt =
-    row && typeof row.value === 'string' && row.value.trim().length > 0
-      ? row.value.trim()
-      : null;
-  return {
-    connected: lastSyncedAt !== null,
-    lastSyncedAt,
-  };
+  return typeof row?.value === 'string' ? row.value.trim() || null : null;
+}
+
+export function getGarminSyncTimestamp(): Promise<string | null> {
+  return getSyncTimestamp(GARMIN_SYNC_METADATA_KEY);
+}
+
+export async function importGarminWeights(weights: Array<Pick<WeightLogEntry, 'id' | 'date' | 'recordedAt' | 'weightKg'>>): Promise<number> {
+  await ensureServerSchema();
+  const now = Date.now();
+  const statements: InStatement[] = weights.map(weight => {
+    const item: WeightLogEntry = { ...weight, source: 'garmin', createdAt: now, updatedAt: now };
+    return {
+      sql: `INSERT OR IGNORE INTO weight_logs (id,date,recorded_at,created_at,updated_at,data)
+            SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM tombstones WHERE id=?)`,
+      args: [item.id, item.date, item.recordedAt, now, now, JSON.stringify(item), `weightLogs:${item.id}`],
+    };
+  });
+  statements.push({
+    sql: `INSERT INTO server_metadata (key,value,updated_at) VALUES (?,?,?)
+          ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+    args: [GARMIN_SYNC_METADATA_KEY, new Date(now).toISOString(), now],
+  });
+  const results = await getLibsqlClient().batch(statements, 'write');
+  return results.slice(0, -1).reduce((sum, result) => sum + result.rowsAffected, 0);
 }
 
 export async function applyTableMutation(
