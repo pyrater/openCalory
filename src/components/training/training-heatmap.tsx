@@ -133,7 +133,7 @@ export function TrainingHeatmap() {
       {detail ? (
         <p className="text-xs text-foreground bg-surface-sub rounded-xl px-3 py-2" aria-live="polite">
           <strong>{formatShortDateEs(detail.date)}</strong> · {detail.routines.join(", ")} · {detail.sets} sets ·{" "}
-          {Math.round(detail.volumeKg).toLocaleString("es-ES")} kg
+          {Math.round(detail.volumeKg).toLocaleString("en-US")} kg
         </p>
       ) : (
         stats.daysTrained === 0 && (

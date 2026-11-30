@@ -119,7 +119,7 @@ export function ExercisePickerSheet({
               muscle === null ? "bg-foreground text-background" : "liquid-pill-glass text-muted-foreground"
             }`}
           >
-            Todos
+            All
           </button>
           {MUSCLE_FILTERS.map((f) => (
             <button
@@ -201,9 +201,9 @@ export function ExercisePickerSheet({
                     {displayExerciseName(ex)}
                   </span>
                   <span className="block text-[11px] text-muted-foreground truncate">
-                    {ex.nameEs && ex.nameEs !== ex.name ? `${ex.name} · ` : ""}
+
                     {ex.primaryMuscles.map((m) => translateMuscle(m, catalog)).join(", ") || "—"}
-                    {"custom" in ex ? " · Personalizado" : ""}
+                    {"custom" in ex ? " · Custom" : ""}
                   </span>
                 </span>
                 <Plus className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
@@ -211,7 +211,7 @@ export function ExercisePickerSheet({
             </li>
           ))}
           {catalog && results.length === 0 && (
-            <li className="py-6 text-center text-sm text-muted-foreground">Sin resultados. Prueba otra palabra o crea uno.</li>
+            <li className="py-6 text-center text-sm text-muted-foreground">No exercises found. Try a different search or create a custom exercise.</li>
           )}
         </ul>
       </div>

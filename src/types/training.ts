@@ -1,4 +1,5 @@
 import type { MacroNutrients, WeekdayKey } from './nutrition';
+import type { ManualWorkout } from '@/lib/workouts/model';
 
 /** Ejercicio del catálogo local (exercemus, MIT) o creado por el usuario. */
 export interface ExerciseDefinition {
@@ -71,6 +72,7 @@ export interface WorkoutSession {
   startedAt: number;
   finishedAt: number | null;
   exercises: SessionExercise[];
+  activities?: ManualWorkout[];
   notes?: string;
   createdAt: number;
   updatedAt: number;

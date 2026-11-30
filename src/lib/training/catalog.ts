@@ -24,7 +24,7 @@ export function loadExerciseCatalog(
   if (!catalogPromise) {
     catalogPromise = fetchImpl(CATALOG_URL)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`No se pudo cargar el catálogo (${res.status})`);
+        if (!res.ok) throw new Error(`Could not load the exercise catalog (${res.status})`);
         return (await res.json()) as ExerciseCatalog;
       })
       .catch((err) => {
@@ -48,8 +48,8 @@ export function normalizeText(value: string): string {
     .trim();
 }
 
-export function displayExerciseName(ex: Pick<ExerciseDefinition, 'name' | 'nameEs'>): string {
-  return ex.nameEs ?? ex.name;
+export function displayExerciseName(ex: Pick<ExerciseDefinition, 'name'>): string {
+  return ex.name;
 }
 
 export function translateMuscle(muscle: string, _catalog?: Pick<ExerciseCatalog, 'muscles'> | null): string {
@@ -130,9 +130,10 @@ export function searchExercises<T extends ExerciseDefinition>(
 
     let score = 0;
     const q = terms.join(' ');
+    if (q && (es === q || en === q)) score += 50;
     if (q && (es.startsWith(q) || en.startsWith(q))) score += 50;
     if (q && (es.includes(q) || en.includes(q))) score += 20;
-    if (ex.nameEs) score += 10;
+
     if ((ex as Partial<CustomExercise>).custom) score += 30;
     if (ex.category === 'strength') score += 5;
     scored.push({ ex, score });
@@ -141,7 +142,7 @@ export function searchExercises<T extends ExerciseDefinition>(
   scored.sort(
     (a, b) =>
       b.score - a.score ||
-      displayExerciseName(a.ex).localeCompare(displayExerciseName(b.ex), 'es')
+      displayExerciseName(a.ex).localeCompare(displayExerciseName(b.ex), 'en')
   );
   return scored.slice(0, limit).map((s) => s.ex);
 }

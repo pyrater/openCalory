@@ -8,9 +8,12 @@ import { ArrowLeft, CheckCircle2, Dumbbell, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ExercisePickerSheet } from "@/components/training/exercise-picker-sheet";
+import { WorkoutForm } from "@/components/workouts/workout-form";
 import { SessionExerciseCard } from "@/components/training/session-exercise-card";
+import { useExerciseNames } from "@/components/training/use-exercise-names";
 import { DraftTextarea } from "@/components/training/draft-input";
 import { db } from "@/lib/training/training-db";
+import { sessionTitle } from "@/lib/training/session-title";
 import {
   addExerciseToSession,
   computeVolumeKg,
@@ -18,6 +21,9 @@ import {
   finishSession,
   getActiveSession,
   getLastCompletedSetsForExercise,
+  removeSessionActivity,
+  saveSessionActivity,
+  sessionActivityCalories,
   updateSessionNotes,
   type SessionSummary,
 } from "@/lib/training/repo";
@@ -25,6 +31,7 @@ import { formatShortDateEs } from "@/lib/training/weekdays";
 import { useRestTimerStore } from "@/stores/rest-timer-store";
 import { triggerHaptic } from "@/lib/motion";
 import type { WorkoutSet } from "@/types/training";
+import type { ManualWorkout } from "@/lib/workouts/model";
 
 function useElapsed(startedAt: number | undefined): string {
   const [now, setNow] = useState(() => Date.now());
@@ -40,6 +47,7 @@ function useElapsed(startedAt: number | undefined): string {
 export default function LiveSessionPage() {
   const router = useRouter();
   const session = useLiveQuery(() => getActiveSession().then((s) => s ?? null), []);
+  const exerciseName = useExerciseNames(Boolean(session?.exercises.length));
   const sets = useLiveQuery(
     () => (session ? db.workoutSets.where("sessionId").equals(session.id).toArray() : []),
     [session?.id]
@@ -56,6 +64,8 @@ export default function LiveSessionPage() {
   }, [session?.id, exerciseIdsKey]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [activityEditor, setActivityEditor] = useState<ManualWorkout | "new" | null>(null);
+  const [activityError, setActivityError] = useState("");
   const [finishOpen, setFinishOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
@@ -78,6 +88,8 @@ export default function LiveSessionPage() {
 
   const completed = (sets ?? []).filter((s) => s.completed);
   const pending = (sets ?? []).length - completed.length;
+  const activities = session?.activities ?? [];
+  const activityCalories = sessionActivityCalories(activities);
 
   if (summary) {
     return (
@@ -93,13 +105,14 @@ export default function LiveSessionPage() {
               </div>
               <div className="bg-surface-sub rounded-2xl p-3">
                 <dt className="text-[11px] text-muted-foreground">Volume</dt>
-                <dd className="text-xl font-bold tabular-nums">{Math.round(summary.volumeKg).toLocaleString("es-ES")} kg</dd>
+                <dd className="text-xl font-bold tabular-nums">{Math.round(summary.volumeKg).toLocaleString("en-US")} kg</dd>
               </div>
               <div className="bg-surface-sub rounded-2xl p-3">
                 <dt className="text-[11px] text-muted-foreground">Duration</dt>
                 <dd className="text-xl font-bold tabular-nums">{summary.durationMin} min</dd>
               </div>
             </dl>
+            {summary.activityCalories !== undefined && <p className="text-sm font-semibold">{summary.activityCalories.toLocaleString()} kcal from logged activities</p>}
             {summary.discardedSets > 0 && (
               <p className="text-xs text-muted-foreground">
                 {summary.discardedSets} incomplete sets were discarded.
@@ -151,19 +164,19 @@ export default function LiveSessionPage() {
             onClick={() => setFinishOpen(true)}
             className="h-10 px-5 rounded-full liquid-pill-primary text-sm font-semibold"
           >
-            Terminar
+            Finish
           </button>
         </header>
 
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{session.routineName}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{sessionTitle(session)}</h1>
           <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
             {formatShortDateEs(session.date)} · {elapsed} · {completed.length} sets ·{" "}
             {Math.round(computeVolumeKg(completed)).toLocaleString("en-US")} kg volume
           </p>
         </div>
 
-        {orderedExercises.length === 0 && (
+        {orderedExercises.length === 0 && activities.length === 0 && (
           <p className="bg-surface-sub/50 rounded-2xl p-5 text-center text-sm text-muted-foreground">
             Empty session. Add your first exercise to get started.
           </p>
@@ -173,7 +186,7 @@ export default function LiveSessionPage() {
           <SessionExerciseCard
             key={ex.id}
             sessionId={session.id}
-            exercise={ex}
+            exercise={{ ...ex, exerciseName: exerciseName(ex) }}
             sets={setsByExercise.get(ex.id) ?? []}
             previousSets={previousByExercise?.[ex.exerciseId] ?? []}
             isFirst={idx === 0}
@@ -181,12 +194,40 @@ export default function LiveSessionPage() {
           />
         ))}
 
+        {activities.length > 0 && (
+          <section aria-label="Logged activities" className="space-y-2">
+            <h2 className="text-sm font-semibold">Logged activities{activityCalories !== undefined ? ` · ${activityCalories.toLocaleString()} kcal` : ""}</h2>
+            {activities.map((activity) => (
+              <div key={activity.id} className="flex items-center gap-2 rounded-2xl border border-border/50 bg-card p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold">{activity.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {[activity.kind === "strength" ? `${activity.sets} × ${activity.reps}` : "Cardio",
+                      activity.durationMinutes !== undefined ? `${activity.durationMinutes} min` : null,
+                      activity.calories !== undefined ? `${activity.calories} kcal` : null].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <button type="button" aria-label={`Edit ${activity.name}`} onClick={() => setActivityEditor(activity)} className="touch-target px-2 text-xs font-semibold">Edit</button>
+                <button type="button" aria-label={`Remove ${activity.name}`} onClick={async () => {
+                  setActivityError("");
+                  try { await removeSessionActivity(session.id, activity.id); }
+                  catch { setActivityError("Could not remove this activity."); }
+                }} className="touch-target px-2 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" aria-hidden="true" /></button>
+              </div>
+            ))}
+          </section>
+        )}
+        {activityError && <p role="alert" className="text-sm text-destructive">{activityError}</p>}
+
         <button
           type="button"
-          onClick={() => setPickerOpen(true)}
+          onClick={() => setActivityEditor("new")}
           className="h-12 rounded-full liquid-pill-glass text-sm font-semibold flex items-center justify-center gap-1.5"
         >
           <Plus className="w-4 h-4" aria-hidden="true" /> Add exercise
+        </button>
+        <button type="button" onClick={() => setPickerOpen(true)} className="self-center touch-target px-3 text-xs font-semibold text-muted-foreground">
+          Add exercise with live set tracking
         </button>
 
         <label className="block space-y-1.5">
@@ -210,6 +251,20 @@ export default function LiveSessionPage() {
           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Discard session
         </button>
       </div>
+
+      <BottomSheet open={activityEditor !== null} onClose={() => setActivityEditor(null)} title={activityEditor === "new" ? "Add exercise" : "Edit exercise"}>
+        {activityEditor && <WorkoutForm
+          key={activityEditor === "new" ? "new" : activityEditor.id}
+          date={session.date}
+          editing={activityEditor === "new" ? null : activityEditor}
+          submitLabel={activityEditor === "new" ? "Add to session" : "Save changes"}
+          onCancel={() => setActivityEditor(null)}
+          onSave={async (activity) => {
+            await saveSessionActivity(session.id, activity);
+            setActivityEditor(null);
+          }}
+        />}
+      </BottomSheet>
 
       <ExercisePickerSheet
         open={pickerOpen}
@@ -252,7 +307,7 @@ export default function LiveSessionPage() {
         open={discardOpen}
         onClose={() => setDiscardOpen(false)}
         title="Discard this session?"
-        subtitle="This session and all its sets will be deleted."
+        subtitle="This session, its exercises, and its logged activities will be deleted."
         footer={
           <button
             type="button"
@@ -264,7 +319,7 @@ export default function LiveSessionPage() {
             }}
             className="w-full h-12 rounded-full bg-destructive text-white text-sm font-semibold"
           >
-            Descartar definitivamente
+            Discard permanently
           </button>
         }
       >

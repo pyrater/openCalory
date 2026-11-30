@@ -87,9 +87,13 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 ### Workout Logging
 
-Open **Workouts** to log cardio or strength training. Search for an activity, then enter the duration and your body weight to preview estimated calories burned. For strength workouts, you can also record sets, reps, and weight lifted.
+Open **Workouts** to log cardio or strength. The same selector opens from **Add exercise** inside a live training session. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
 
-Estimates use activity intensity (MET values) from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/). Weight lifted does not affect the estimate. You can save a workout without an estimate.
+- **Cardio:** Enter distance in miles or kilometers and duration to calculate average speed. For example, 2 miles in 23 minutes is about 5.22 mph. Supported activities use speed to select a MET estimate; indoor rowing can use average watts.
+- **Calorie override:** Choose **Enter calories manually** to record a machine or wearable reading instead of the estimate. **Reset** restores the estimate.
+- **Custom workouts:** Choose **Custom activity** or **Custom exercise** and name it. Reusable presets are stored in this browser for the active profile. You can enter a MET directly or use a calorie reading, duration, and body weight to estimate one. Resistance is recorded, but machine resistance levels alone do not determine MET.
+
+Estimates use the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/) where applicable. They are not measurements; lifted weight does not affect the estimate. You can save a workout without calorie information.
 
 If Garmin Connect is linked, use **Sync Garmin** to import recorded workouts. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
 
@@ -102,7 +106,7 @@ Open **Workouts → Strength Training**, or use the strength card on the Dashboa
 - **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
 - **Yearly activity heatmap:** See when you trained and track consistency. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
 
-Strength training history is separate from the existing calorie logger and Garmin imports. It is stored in this browser for the active profile and is not included in server sync or nutrition backups.
+In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. Logged activities and their calorie totals stay with the session in Training History and are not duplicated in the standalone activity log. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
 
 ### Pantry and AI Meal Planning
 

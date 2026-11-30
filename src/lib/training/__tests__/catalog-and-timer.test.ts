@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  displayExerciseName,
   loadExerciseCatalog,
   normalizeText,
   resetExerciseCatalogForTests,
@@ -15,6 +16,12 @@ const catalog = JSON.parse(
 ) as ExerciseCatalog;
 
 describe('Catálogo local de ejercicios (exercemus, MIT)', () => {
+  it('displays the English exercise name even when the match is a Spanish alias', () => {
+    const [crunches] = searchExercises(catalog.exercises, 'abdominales crunch');
+    expect(crunches.id).toBe('ex:crunches');
+    expect(displayExerciseName(crunches)).toBe('Crunches');
+  });
+
   it('incluye el catálogo completo con licencia y traducciones', () => {
     expect(catalog.license).toBe('MIT');
     expect(catalog.exercises.length).toBeGreaterThan(800);

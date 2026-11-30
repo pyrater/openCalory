@@ -26,12 +26,12 @@ export function parseDecimal(value: string): number | null {
 
 export function formatKg(kg: number | null | undefined): string {
   if (kg === null || kg === undefined) return "";
-  return Number.isInteger(kg) ? String(kg) : String(Math.round(kg * 100) / 100).replace(".", ",");
+  return String(Math.round(kg * 100) / 100);
 }
 
 export function formatSetShort(set: Pick<WorkoutSet, "weightKg" | "reps">): string {
   if (set.reps === null && set.weightKg === null) return "—";
-  const w = set.weightKg !== null ? `${formatKg(set.weightKg)} kg` : "PC";
+  const w = set.weightKg !== null ? `${formatKg(set.weightKg)} kg` : "Bodyweight";
   return `${w} × ${set.reps ?? "?"}`;
 }
 
@@ -104,7 +104,7 @@ export function SessionExerciseCard({
         <div className="relative shrink-0">
           <button
             type="button"
-            aria-label={`Opciones de ${exercise.exerciseName}`}
+            aria-label={`Options for ${exercise.exerciseName}`}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
             className="w-9 h-9 rounded-full liquid-pill-glass flex items-center justify-center"
@@ -179,7 +179,7 @@ export function SessionExerciseCard({
                 >
                   {RPE_OPTIONS.map((o) => (
                     <option key={o} value={o}>
-                      {o === "" ? "–" : o.replace(".", ",")}
+                      {o === "" ? "–" : o}
                     </option>
                   ))}
                 </select>

@@ -1,4 +1,5 @@
 import { trainingDb as db, trainingId as generateId } from '@/lib/training/training-db';
+import { manualWorkoutSchema, type ManualWorkout } from '@/lib/workouts/model';
 import { getTodayIsoDate } from '@/stores/logger-store';
 import type { WeekdayKey } from '@/types/nutrition';
 import type {
@@ -349,6 +350,29 @@ export async function updateSessionNotes(sessionId: string, notes: string): Prom
   await patchSession(sessionId, (s) => ({ ...s, notes }));
 }
 
+export async function saveSessionActivity(sessionId: string, activity: ManualWorkout): Promise<void> {
+  await patchSession(sessionId, (session) => {
+    if (session.status !== 'active') throw new Error('This session is already finished.');
+    const saved = manualWorkoutSchema.parse({ ...activity, date: session.date });
+    const activities = session.activities ?? [];
+    return { ...session, activities: activities.some((entry) => entry.id === saved.id)
+      ? activities.map((entry) => entry.id === saved.id ? saved : entry)
+      : [...activities, saved] };
+  });
+}
+
+export async function removeSessionActivity(sessionId: string, activityId: string): Promise<void> {
+  await patchSession(sessionId, (session) => {
+    if (session.status !== 'active') throw new Error('This session is already finished.');
+    return { ...session, activities: session.activities?.filter((entry) => entry.id !== activityId) };
+  });
+}
+
+export function sessionActivityCalories(activities: readonly ManualWorkout[] = []): number | undefined {
+  const known = activities.flatMap((activity) => activity.calories === undefined ? [] : [activity.calories]);
+  return known.length ? known.reduce((sum, calories) => sum + calories, 0) : undefined;
+}
+
 export async function updateSessionExerciseNotes(
   sessionId: string,
   sessionExerciseId: string,
@@ -514,6 +538,7 @@ export interface SessionSummary {
   totalReps: number;
   volumeKg: number;
   durationMin: number;
+  activityCalories?: number;
 }
 
 export function computeVolumeKg(sets: Pick<WorkoutSet, 'reps' | 'weightKg' | 'completed'>[]): number {
@@ -559,6 +584,7 @@ export async function finishSession(
       totalReps: done.reduce((sum, s) => sum + (s.reps ?? 0), 0),
       volumeKg: computeVolumeKg(done),
       durationMin: Math.max(0, Math.round((now - session.startedAt) / 60000)),
+      activityCalories: sessionActivityCalories(session.activities),
     };
   });
   return summary;

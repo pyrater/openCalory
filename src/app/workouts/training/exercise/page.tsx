@@ -65,7 +65,7 @@ function ExerciseDetail() {
         {definition && (
           <p className="text-xs text-muted-foreground mt-0.5">
             {definition.primaryMuscles.map((m) => translateMuscle(m, catalog)).join(", ")}
-            {definition.nameEs && definition.nameEs !== definition.name ? ` · ${definition.name}` : ""}
+
           </p>
         )}
       </header>
@@ -83,12 +83,12 @@ function ExerciseDetail() {
         />
         <RecordTile
           label="Best set"
-          value={records.bestSetVolume ? `${Math.round(records.bestSetVolume.value).toLocaleString("es-ES")} kg` : "—"}
+          value={records.bestSetVolume ? `${Math.round(records.bestSetVolume.value).toLocaleString("en-US")} kg` : "—"}
           detail={records.bestSetVolume ? formatSetShort(records.bestSetVolume.set) : undefined}
         />
         <RecordTile
           label="Best session"
-          value={records.bestSessionVolume ? `${Math.round(records.bestSessionVolume.value).toLocaleString("es-ES")} kg` : "—"}
+          value={records.bestSessionVolume ? `${Math.round(records.bestSessionVolume.value).toLocaleString("en-US")} kg` : "—"}
           detail={`${records.totalSessions} ${records.totalSessions === 1 ? "session" : "sessions"} · ${records.totalSets} ${records.totalSets === 1 ? "set" : "sets"}`}
         />
       </section>
@@ -123,7 +123,7 @@ function ExerciseDetail() {
             <div key={p.sessionId} className="bg-card border border-border/50 rounded-xl px-3 py-2.5 flex justify-between gap-3">
               <span className="text-xs text-muted-foreground shrink-0 w-20">{formatShortDateEs(p.date)}</span>
               <span className="text-xs text-foreground tabular-nums text-right">
-                {p.sets.map((s) => `${formatSetShort(s)}${s.rpe ? ` @${String(s.rpe).replace(".", ",")}` : ""}`).join(" · ")}
+                {p.sets.map((s) => `${formatSetShort(s)}${s.rpe ? ` @${s.rpe}` : ""}`).join(" · ")}
               </span>
             </div>
           ))}

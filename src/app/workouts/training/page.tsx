@@ -12,7 +12,9 @@ import { PageStagger, StaggerItem } from "@/components/motion/motion-primitives"
 import { RoutineEditorSheet } from "@/components/training/routine-editor-sheet";
 import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
+import { useExerciseNames } from "@/components/training/use-exercise-names";
 import { db } from "@/lib/training/training-db";
+import { FREE_SESSION_TITLE, sessionTitle } from "@/lib/training/session-title";
 import { computeVolumeKg, createRoutine, deleteSession, startSession } from "@/lib/training/repo";
 import { WEEKDAY_ORDER, WEEKDAY_SHORT, formatShortDateEs } from "@/lib/training/weekdays";
 import { getWeekdayKey } from "@/lib/nutrition/goals";
@@ -32,6 +34,7 @@ export default function TrainingPage() {
   const todayKey = getWeekdayKey(today);
 
   const routines = useLiveQuery(() => db.workoutRoutines.toArray(), []);
+  const exerciseName = useExerciseNames(Boolean(routines?.some((routine) => routine.exercises.length)));
   const activeSession = useLiveQuery(
     () => db.workoutSessions.where("status").equals("active").first().then((s) => s ?? null),
     []
@@ -47,7 +50,7 @@ export default function TrainingPage() {
   );
 
   const sortedRoutines = useMemo(
-    () => (routines ?? []).filter((r) => !r.archived).sort((a, b) => a.name.localeCompare(b.name, "es")),
+    () => (routines ?? []).filter((r) => !r.archived).sort((a, b) => a.name.localeCompare(b.name, "en")),
     [routines]
   );
   const todaysRoutines = sortedRoutines.filter((r) => r.weekdays.includes(todayKey));
@@ -109,7 +112,7 @@ export default function TrainingPage() {
               >
                 <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">Session in progress</span>
                 <span className="flex items-center justify-between gap-2 mt-1">
-                  <span className="text-lg font-bold">{activeSession.routineName}</span>
+                  <span className="text-lg font-bold">{sessionTitle(activeSession)}</span>
                   <span className="inline-flex items-center gap-1 text-sm font-semibold">
                     Resume <Play className="w-4 h-4" aria-hidden="true" />
                   </span>
@@ -132,7 +135,7 @@ export default function TrainingPage() {
                       <div className="min-w-0">
                         <p className="text-base font-semibold text-foreground truncate">{r.name}</p>
                         <p className="text-[11px] text-muted-foreground truncate">
-                          {r.exercises.map((e) => e.exerciseName).join(" · ") || "No exercises"}
+                          {r.exercises.map(exerciseName).join(" · ") || "No exercises"}
                         </p>
                       </div>
                       <button
@@ -153,7 +156,7 @@ export default function TrainingPage() {
                 onClick={() => void begin(null)}
                 className="mt-3 w-full h-11 rounded-full liquid-pill-glass text-sm font-semibold disabled:opacity-40"
               >
-                Free session
+                {FREE_SESSION_TITLE}
               </button>
             </section>
 
@@ -182,7 +185,7 @@ export default function TrainingPage() {
                 <ul className="mt-2 space-y-1.5">
                   {(history ?? []).slice(0, 3).map((s) => (
                     <li key={s.id} className="flex justify-between text-sm">
-                      <span className="truncate">{s.routineName}</span>
+                      <span className="truncate">{sessionTitle(s)}</span>
                       <span className="text-muted-foreground text-xs shrink-0">{formatShortDateEs(s.date)}</span>
                     </li>
                   ))}
@@ -246,6 +249,7 @@ function RoutineCard({
   onStart: () => void;
   canStart: boolean;
 }) {
+  const exerciseName = useExerciseNames(Boolean(routine.exercises.length));
   return (
     <article className={cardClass} data-testid="routine-card">
       <button type="button" onClick={onEdit} className="w-full text-left">
@@ -266,7 +270,7 @@ function RoutineCard({
           ))}
         </div>
         <p className="text-[11px] text-muted-foreground mt-2 line-clamp-2">
-          {routine.exercises.map((e) => `${e.exerciseName} ${e.sets}×${e.repMin}-${e.repMax}`).join(" · ") ||
+          {routine.exercises.map((e) => `${exerciseName(e)} ${e.sets}×${e.repMin}-${e.repMax}`).join(" · ") ||
             "Tap to add exercises"}
         </p>
       </button>
@@ -289,6 +293,7 @@ function RoutineCard({
 
 function HistoryCard({ session }: { session: WorkoutSession }) {
   const [open, setOpen] = useState(false);
+  const exerciseName = useExerciseNames(open && Boolean(session.exercises.length));
   const [confirm, setConfirm] = useState(false);
   const sets = useLiveQuery(
     () => (open ? db.workoutSets.where("sessionId").equals(session.id).toArray() : Promise.resolve([] as WorkoutSet[])),
@@ -301,10 +306,10 @@ function HistoryCard({ session }: { session: WorkoutSession }) {
     <article className={cardClass} data-testid="history-card">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-foreground truncate">{session.routineName}</h3>
+          <h3 className="text-base font-semibold text-foreground truncate">{sessionTitle(session)}</h3>
           <p className="text-[11px] text-muted-foreground">
             {formatShortDateEs(session.date)}
-            {durationMin !== null ? ` · ${durationMin} min` : ""} · {session.exercises.length} exercises
+            {durationMin !== null ? ` · ${durationMin} min` : ""} · {session.exercises.length + (session.activities?.length ?? 0)} exercises
           </p>
         </div>
         <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -320,17 +325,27 @@ function HistoryCard({ session }: { session: WorkoutSession }) {
                 <div key={ex.id}>
                   <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
                     <Dumbbell className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
-                    {ex.exerciseName}
+                    {exerciseName(ex)}
                   </p>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {exSets.length > 0
-                      ? exSets.map((s) => `${formatSetShort(s)}${s.rpe ? ` @${String(s.rpe).replace(".", ",")}` : ""}`).join(" · ")
+                      ? exSets.map((s) => `${formatSetShort(s)}${s.rpe ? ` @${s.rpe}` : ""}`).join(" · ")
                       : "No sets"}
                   </p>
                   {ex.notes && <p className="text-xs text-muted-foreground italic">{ex.notes}</p>}
                 </div>
               );
             })}
+          {session.activities?.map((activity) => (
+            <div key={activity.id}>
+              <p className="text-sm font-medium break-words">{activity.name}</p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {[activity.kind === "strength" ? `${activity.sets} × ${activity.reps}` : "Cardio",
+                  activity.durationMinutes !== undefined ? `${activity.durationMinutes} min` : null,
+                  activity.calories !== undefined ? `${activity.calories} kcal` : null].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          ))}
           {session.notes && <p className="text-xs text-muted-foreground border-t border-border/60 pt-2">📝 {session.notes}</p>}
           <p className="text-xs text-muted-foreground tabular-nums">
             Volume: {Math.round(computeVolumeKg(sets ?? [])).toLocaleString("en-US")} kg

@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { DraftInput } from "./draft-input";
 import { ExercisePickerSheet } from "./exercise-picker-sheet";
+import { useExerciseNames } from "./use-exercise-names";
 import { trainingDb as db } from "@/lib/training/training-db";
 import {
   addRoutineExercise,
@@ -32,6 +33,7 @@ export function RoutineEditorSheet({ routineId, onClose }: RoutineEditorSheetPro
     [routineId]
   );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const exerciseName = useExerciseNames(Boolean(routine?.exercises.length));
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const open = routineId !== null;
@@ -148,7 +150,7 @@ export function RoutineEditorSheet({ routineId, onClose }: RoutineEditorSheetPro
                   <li key={ex.id} className="bg-surface-sub border border-border rounded-2xl p-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-foreground min-w-0 truncate">
-                        {idx + 1}. {ex.exerciseName}
+                        {idx + 1}. {exerciseName(ex)}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <button type="button" aria-label="Move up" onClick={() => move(ex.id, -1)} disabled={idx === 0} className="w-8 h-8 rounded-full liquid-pill-glass flex items-center justify-center disabled:opacity-30">
@@ -159,7 +161,7 @@ export function RoutineEditorSheet({ routineId, onClose }: RoutineEditorSheetPro
                         </button>
                         <button
                           type="button"
-                          aria-label={`Remove ${ex.exerciseName}`}
+                          aria-label={`Remove ${exerciseName(ex)}`}
                           onClick={() => void removeRoutineExercise(routine.id, ex.id)}
                           className="w-8 h-8 rounded-full liquid-pill-glass flex items-center justify-center text-muted-foreground"
                         >
@@ -182,12 +184,12 @@ export function RoutineEditorSheet({ routineId, onClose }: RoutineEditorSheetPro
                           <DraftInput
                             type="text"
                             inputMode={step === "0.5" ? "decimal" : "numeric"}
-                            value={String(ex[field]).replace(".", ",")}
+                            value={String(ex[field])}
                             onCommit={(v) => {
                               const n = Number(v.replace(",", "."));
                               if (Number.isFinite(n)) void patchRoutineExercise(routine.id, ex.id, { [field]: n });
                             }}
-                            aria-label={`${label} de ${ex.exerciseName}`}
+                            aria-label={`${label} for ${exerciseName(ex)}`}
                             className={numberFieldClass}
                           />
                         </label>

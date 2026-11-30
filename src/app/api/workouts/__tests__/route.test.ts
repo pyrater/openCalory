@@ -9,6 +9,8 @@ import { resetServerDbForTests } from '@/lib/db/server-db';
 import { GET, PUT } from '../route';
 import { POST } from '../garmin/route';
 import { setPersonalKey } from '@/lib/auth/garmin-personal';
+import { cardioSpeedMph, estimateWorkoutCalories, inferWorkoutMet, resolveWorkoutMet } from '@/lib/workouts/activity-catalog';
+import { manualWorkoutSchema } from '@/lib/workouts/model';
 
 let directory: string | undefined;
 afterEach(() => {
@@ -17,6 +19,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   if (directory) rmSync(directory, { recursive: true, force: true });
+});
+
+it('estimates pace and METs, respects calorie overrides, and accepts additive workout metrics', () => {
+  const mph = cardioSpeedMph(2 * 1.609344, 23);
+  expect(mph).toBeCloseTo(5.217, 2);
+  expect(resolveWorkoutMet('cardio', 'Running', mph)).toBe(8.5);
+  expect(resolveWorkoutMet('cardio', 'Indoor rowing', undefined, 225)).toBe(14);
+  expect(resolveWorkoutMet('cardio', 'custom unknown')).toBe(3);
+  expect(inferWorkoutMet(200, 30, 70)).toBe(5.4);
+  expect(estimateWorkoutCalories(5, 30, 70, 222)).toBe(222);
+  expect(estimateWorkoutCalories(5, 30, 70)).toBe(184);
+  expect(manualWorkoutSchema.safeParse({ id: 'metrics', date: '2026-11-30', name: 'Row', source: 'manual', kind: 'cardio', durationMinutes: 23,
+    activityName: 'Indoor rowing', distanceKm: 3, speedMph: mph, averageWatts: 225, resistance: 4, met: 10, caloriesOverride: 222 }).success).toBe(true);
+  expect(manualWorkoutSchema.safeParse({ id: 'bad-metrics', date: '2026-11-30', name: 'Row', source: 'manual', kind: 'cardio', durationMinutes: 23, averageWatts: -1 }).success).toBe(false);
 });
 
 it('persists only validated workout edits for the bound profile', async () => {

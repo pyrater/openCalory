@@ -44,6 +44,7 @@ export const activityCatalog: Record<ManualWorkout['kind'], readonly ActivityGro
     group('Gym, classes & mobility', [
       ['Elliptical, moderate', 5], ['Elliptical, vigorous', 9], ['Stair machine', 9.3],
       ['Indoor rowing, moderate (under 100 W)', 5], ['Indoor rowing, vigorous (100–149 W)', 7.5],
+      ['Indoor rowing (150–199 W)', 11], ['Indoor rowing (200+ W)', 14],
       ['Circuit training, moderate', 5], ['Circuit training, vigorous', 7.5],
       ['HIIT, vigorous', 11], ['Calisthenics, moderate', 3.8], ['Calisthenics, vigorous', 7.5],
       ['Pilates', 2.8], ['Hatha yoga', 2.3], ['Light stretching', 2.3], ['Ballroom dance, recreational', 6],
@@ -122,7 +123,37 @@ export function isWorkoutBodyWeight(weightKg: number | undefined): weightKg is n
   return weightKg !== undefined && Number.isFinite(weightKg) && weightKg > 0 && weightKg <= 1000;
 }
 
-export function estimateWorkoutCalories(met: number | undefined, minutes: number, weightKg: number | undefined) {
+export function cardioSpeedMph(distanceKm: number | undefined, minutes: number | undefined): number | undefined {
+  if (distanceKm === undefined || minutes === undefined || !Number.isFinite(distanceKm) || !Number.isFinite(minutes) || distanceKm <= 0 || minutes <= 0) return undefined;
+  return distanceKm * 0.621371 / (minutes / 60);
+}
+
+/** Estimate MET from the 2024 Adult Compendium pace/power bands; unknown activities use a conservative value. */
+export function resolveWorkoutMet(kind: ManualWorkout['kind'], activityName?: string, speedMph?: number, averageWatts?: number): number {
+  const name = activityName?.toLowerCase() ?? '';
+  if (kind === 'cardio' && !/on.water/.test(name) && /rowing|rower/.test(name) && averageWatts !== undefined && Number.isFinite(averageWatts) && averageWatts >= 0) {
+    if (averageWatts < 100) return 5;
+    if (averageWatts < 150) return 7.5;
+    if (averageWatts < 200) return 11;
+    return 14;
+  }
+  if (kind === 'cardio' && speedMph !== undefined && Number.isFinite(speedMph) && speedMph > 0 && !/stationary|uphill|upstairs|cross.country|in place|hike|dog|mountain/.test(name)) {
+    if (/walk|hike/.test(name)) return speedMph < 2.5 ? 2.8 : speedMph < 2.8 ? 3 : speedMph < 3.5 ? 3.8 : speedMph < 4 ? 4.8 : 5.5;
+    if (/cycl|bike/.test(name)) return speedMph < 10 ? 4 : speedMph < 12 ? 6.8 : speedMph < 14 ? 8 : speedMph < 16 ? 10 : speedMph <= 20 ? 12 : 16.8;
+    if (/run|jog/.test(name)) return speedMph < 4 ? 6.5 : speedMph < 5 ? 6.5 : speedMph < 5.5 ? 8.5 : speedMph < 6 ? 9 : speedMph < 6.7 ? 9.3 : speedMph < 7.5 ? 10.5 : speedMph < 8 ? 11.8 : speedMph < 8.6 ? 12 : speedMph < 9 ? 12.5 : speedMph < 10 ? 13 : speedMph < 11 ? 14.8 : 16.8;
+  }
+  return findActivity(kind, activityName ?? '')?.met ?? (kind === 'cardio' ? 3 : 3.5);
+}
+
+/** Calibration based on a logged calorie value, useful for saving a user's per-workout MET. */
+export function inferWorkoutMet(calories: number, minutes: number, weightKg: number | undefined): number | undefined {
+  if (!Number.isFinite(calories) || calories <= 0 || !Number.isFinite(minutes) || minutes <= 0 || !isWorkoutBodyWeight(weightKg)) return undefined;
+  const met = calories * 200 / (3.5 * weightKg * minutes);
+  return Number.isFinite(met) && met >= 0.1 && met <= 30 ? Math.round(met * 10) / 10 : undefined;
+}
+
+export function estimateWorkoutCalories(met: number | undefined, minutes: number, weightKg: number | undefined, caloriesOverride?: number) {
+  if (caloriesOverride !== undefined && Number.isFinite(caloriesOverride) && caloriesOverride >= 0 && caloriesOverride <= MAX_WORKOUT_CALORIES) return Math.round(caloriesOverride);
   if (!met || !Number.isFinite(minutes) || minutes <= 0 || minutes > MAX_WORKOUT_MINUTES || !isWorkoutBodyWeight(weightKg)) return undefined;
   // Gross energy: 3.5 mL O₂/kg/min per MET and approximately 5 kcal per liter O₂.
   const kcal = Math.round(met * 3.5 * weightKg * minutes / 200);

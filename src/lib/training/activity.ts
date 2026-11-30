@@ -1,5 +1,6 @@
 import type { WorkoutSession, WorkoutSet } from '@/types/training';
 import { addDaysIso, startOfWeekIso } from './weekdays';
+import { sessionTitle } from './session-title';
 
 /** Actividad de entrenamiento de un día, para el calendario tipo GitHub. */
 export interface DayActivity {
@@ -44,7 +45,7 @@ export function buildDailyActivity(
     const day = days.get(session.date) ?? { date: session.date, sets: 0, volumeKg: 0, routines: [] };
     day.sets += done.length;
     day.volumeKg += done.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
-    day.routines.push(session.routineName);
+    day.routines.push(sessionTitle(session));
     days.set(session.date, day);
   }
   return days;

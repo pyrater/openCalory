@@ -20,8 +20,8 @@ function dayNumber(date: string): number {
 
 function fmt(n: number): string {
   return Math.round(n * 10) / 10 === Math.round(n)
-    ? Math.round(n).toLocaleString("es-ES")
-    : (Math.round(n * 10) / 10).toLocaleString("es-ES");
+    ? Math.round(n).toLocaleString("en-US")
+    : (Math.round(n * 10) / 10).toLocaleString("en-US");
 }
 
 export function ExerciseProgressChart({
@@ -74,7 +74,7 @@ export function ExerciseProgressChart({
         viewBox={`0 0 ${VB_W} ${VB_H}`}
         style={{ width: "100%", height: "auto", touchAction: "pan-y" }}
         role="img"
-        aria-label={`${label}: ${clean.length} sesiones, última ${fmt(clean[clean.length - 1][metric])} ${unit}`}
+        aria-label={`${label}: ${clean.length} sessions, latest ${fmt(clean[clean.length - 1][metric])} ${unit}`}
         onPointerMove={scrub.onPointerMove}
         onPointerDown={scrub.onPointerMove}
         onPointerLeave={scrub.onPointerLeave}
@@ -121,7 +121,7 @@ export function ExerciseProgressChart({
         onBlur={scrub.onBlur}
         className="sr-only focus:not-sr-only focus:mt-1 focus:text-xs focus:text-muted-foreground"
       >
-        Usa las flechas izquierda y derecha para recorrer las sesiones.
+        Use the left and right arrow keys to browse sessions.
       </div>
     </div>
   );
