@@ -259,6 +259,42 @@ describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
   });
 
   describe('Dexie DBCore middleware & client hydration', () => {
+    it.each([
+      ['GET hydration', undefined, 'GET'],
+      ['POST replace push', { forcePushMode: 'replace' as const }, 'POST'],
+    ])('preserves local diary data and pending sync intent when %s reports configured:false', async (_label, options, expectedMethod) => {
+      const localLog = makeLog('ephemeral-local', 'Local-only meal');
+      await db.foodLogs.put(localLog);
+      localStorage.setItem('opencalory_central_migrated_v1', '1');
+      if (expectedMethod === 'POST') {
+        localStorage.setItem('opencalory_dirty_sync', '1');
+        localStorage.setItem(PENDING_REPLACE_SYNC_KEY, '1');
+      }
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({
+          ok: true,
+          configured: false,
+          mode: 'vercel-ephemeral',
+          label: 'Temporal',
+          tables: { foodLogs: [] },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      );
+
+      const result = await syncWithCentralDb(db, options);
+
+      expect(result.configured).toBe(false);
+      expect(fetchSpy.mock.calls[0][1]?.method ?? 'GET').toBe(expectedMethod);
+      expect(result.counts.foodLogs).toBe(1);
+      expect((await db.foodLogs.toArray()).map((log) => log.id)).toEqual(['ephemeral-local']);
+      expect(localStorage.getItem('opencalory_dirty_sync')).toBe('1');
+      if (expectedMethod === 'POST') {
+        expect(localStorage.getItem(PENDING_REPLACE_SYNC_KEY)).toBe('1');
+        const payload = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as { mode: string };
+        expect(payload.mode).toBe('replace');
+      }
+    });
+
     it('replicates local put/delete to central DB and hydrates without echo loops', async () => {
       const fetchCalls: Array<{ method: string; body?: string }> = [];
 

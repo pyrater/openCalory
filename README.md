@@ -6,13 +6,18 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 
 ## What this fork adds
 
-`pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). Here are the main differences on the fork's `main` branch:
+`pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). Here are the main differences in this fork:
 
 | Area | What's different |
 | --- | --- |
 | **Multi-user household profiles** | One self-hosted server can serve multiple people. Each profile has its own unlock key, browser store, server SQLite database and sync state. The original diary stays with the owner, and everyone shares the food catalog. See the [household setup guide](docs/household-profiles.md). |
 | **Optional TOTP two-factor login** | Each household profile can enable authenticator-app verification. Sign-in then requires the profile unlock key and a six-digit authenticator code or a single-use recovery code. See [two-step verification](docs/household-profiles.md#optional-two-step-verification). |
 | **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
+| **Workout logging** | Log cardio and strength workouts, estimate calories burned from a built-in activity catalog, or import workouts from Garmin Connect. See [Workout Logging](#workout-logging). |
+| **Calories by meal** | Assign foods to Breakfast, Lunch, Dinner, or Snack. Both the Dashboard and Food Log list foods by meal and show calorie subtotals for the selected day. See [Meal Breakdown](#meal-breakdown). |
+| **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
+| **Pantry and AI meal planning · Adapted from NachoFit** | Track what you have and generate a week of meals. Planned meals stay separate from your diary until you confirm them. See [Pantry and AI Meal Planning](#pantry-and-ai-meal-planning). |
+| **Local diary sync protection · Adapted from NachoFit** | Keep browser data and pending changes when the server reports that persistent storage is not configured. [Source](https://github.com/rnachoc/NachoFit/commit/31e1288). |
 | **Apple Health for households** | The upstream iOS Shortcut integration now supports a separate, revocable Shortcut key for each profile. The key is not a login credential. |
 | **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
 | **Live AI progress** | Meal scans and Meal Ideas show when the app is waiting for the AI and count real response chunks when the provider streams. Timeout messages distinguish no initial output from a reply that stalled. |
@@ -77,8 +82,42 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 - **Trends & Adaptive TDEE:** Weight trend smoothing, intake trends, weekly calorie bank, estimated adaptive TDEE, and weekly target check-ins.
 - **Optional Cross-Device Sync & Auth Gate:** Hybrid IndexedDB + SQLite/Turso sync with tombstone deletion tracking and an optional passphrase lock (`SYNC_ACCESS_KEY`).
 - **Apple Health iOS Shortcut Endpoint:** Optional authenticated `/api/weight/latest` endpoint to automate syncing daily weigh-ins to Apple Health via iOS Shortcuts.
-- **Full Data Portability:** Export/import complete JSON backups (`opencalory-backup.json`) and export nutrition logs to CSV at any time.
+- **Nutrition Data Portability:** Export/import nutrition JSON backups (`opencalory-backup.json`) and export nutrition logs to CSV. The separate strength, pantry, and meal planning data described below are not included.
 - **PWA & Theme Support:** Installable on iOS, Android, and desktop with dark, light, and system themes.
+
+### Workout Logging
+
+Open **Workouts** to log cardio or strength training. Search for an activity, then enter the duration and your body weight to preview estimated calories burned. For strength workouts, you can also record sets, reps, and weight lifted.
+
+Estimates use activity intensity (MET values) from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/). Weight lifted does not affect the estimate. You can save a workout without an estimate.
+
+If Garmin Connect is linked, use **Sync Garmin** to import recorded workouts. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
+
+### Strength Training
+
+Open **Workouts → Strength Training**, or use the strength card on the Dashboard to open training or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
+
+- **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
+- **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
+- **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
+- **Yearly activity heatmap:** See when you trained and track consistency. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
+
+Strength training history is separate from the existing calorie logger and Garmin imports. It is stored in this browser for the active profile and is not included in server sync or nutrition backups.
+
+### Pantry and AI Meal Planning
+
+Open **Pantry & meal plan** from the Dashboard. Both features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
+
+- **Pantry inventory:** Add ingredients to your pantry, fridge, or freezer, then see which suggested ingredients do not match your inventory. [Source](https://github.com/rnachoc/NachoFit/commit/ac5eace)
+- **AI meal planning:** With an AI provider configured, generate one day or seven days of Breakfast, Lunch, Dinner, and Snack suggestions using your nutrition targets, preferences, inventory, and saved recipe names. Completed days are saved as they arrive; retry missing days or regenerate a single meal. Use **Review & Log** to inspect portions before adding the meal to the diary. [Source](https://github.com/rnachoc/NachoFit/commit/787ac50)
+
+Inventory and plans stay in this browser for the active profile; they are not synced or backed up. Generating a plan sends relevant inventory, preferences, recipe names, and nutrition targets to your configured AI provider. Check ingredients yourself before relying on suggestions for allergies.
+
+### Meal Breakdown
+
+Use **Meal category** in Food Search or Quick Add to choose **Breakfast**, **Lunch**, **Dinner**, or **Snack**. You can also tap **+** next to a meal in **Logged Entries** to preselect it.
+
+The **Dashboard** and **Food Log** show the foods and calorie subtotal for each meal on the selected day. To move a food, open the entry and choose **Edit → Meal category**. Unassigned foods still count toward the daily total.
 
 ---
 

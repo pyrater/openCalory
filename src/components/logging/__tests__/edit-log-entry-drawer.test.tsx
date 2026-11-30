@@ -17,6 +17,7 @@ import type { CustomRecipe, FoodItem, FoodLogEntry } from '@/types/nutrition';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 function makeEntry(overrides: {
@@ -92,6 +93,17 @@ describe('EditLogEntryDrawer & Notes Display', () => {
   it('renders nothing when entry is null', () => {
     const { container } = render(<EditLogEntryDrawer entry={null} onClose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('moves an unassigned entry to Snack without changing its calories', async () => {
+    const entry = makeEntry();
+    await db.foodLogs.add(entry);
+    const close = vi.fn();
+    render(<EditLogEntryDrawer entry={entry} onClose={close} />);
+    fireEvent.change(screen.getByLabelText('Meal category'), { target: { value: 'snack' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(await db.foodLogs.get(entry.id)).toMatchObject({ mealSlot: 'snack', nutritionSnapshot: entry.nutritionSnapshot });
   });
 
   it('rescales macros and micros proportionally when amount changes, moves date, and saves note', async () => {

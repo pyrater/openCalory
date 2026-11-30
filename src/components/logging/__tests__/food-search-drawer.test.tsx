@@ -280,6 +280,9 @@ describe('FoodSearchDrawer component', () => {
     // Scaled protein should be 22.5 * 2 = 45g
     expect(screen.getByText('45g')).toBeInTheDocument();
 
+    const category = screen.getByLabelText('Meal category');
+    expect(category).toHaveValue('lunch');
+    fireEvent.change(category, { target: { value: 'dinner' } });
     // Log food
     const logButton = screen.getByRole('button', { name: /log food/i });
     fireEvent.click(logButton);
@@ -292,7 +295,7 @@ describe('FoodSearchDrawer component', () => {
     expect(logged.name).toBe('Chicken breast, raw');
     expect(logged.amount).toBe(200);
     expect(logged.unit).toBe('g');
-    expect(logged.mealSlot).toBe('lunch');
+    expect(logged.mealSlot).toBe('dinner');
     expect(logged.nutritionSnapshot.calories).toBe(240);
     expect(logged.nutritionSnapshot.protein).toBe(45);
     expect(logged.nutritionSnapshot.micros.potassiumMg).toBe(700);

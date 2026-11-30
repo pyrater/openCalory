@@ -1,0 +1,76 @@
+import React from 'react';
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { db } from '@/lib/training/training-db';
+import { activityLevel, buildDailyActivity, buildYearGrid, computeActivityStats, type DayActivity } from '@/lib/training/activity';
+import { addExerciseToSession, finishSession, getSessionSets, setSetCompleted, startSession, updateSet } from '@/lib/training/repo';
+import { getTodayIsoDate } from '@/stores/logger-store';
+import { TrainingHeatmap } from '../training-heatmap';
+
+const days = (...dates: string[]) =>
+  new Map<string, DayActivity>(dates.map((date) => [date, { date, sets: 10, volumeKg: 0, routines: ['A'] }]));
+
+describe('Calendario anual de entrenos', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+
+  it('gradúa la intensidad según las series', () => {
+    expect([0, 1, 8, 9, 15, 16, 22, 23].map(activityLevel)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+  });
+
+  it('construye 53 semanas de lunes a domingo sin pintar días futuros', () => {
+    const grid = buildYearGrid('2026-12-02'); // miércoles
+    expect(grid).toHaveLength(53);
+    expect(grid[0][0]).toBe('2025-12-01');
+    expect(grid[52]).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', null, null, null, null]);
+  });
+
+  it('cuenta rachas semanales y no las rompe una semana actual aún sin entrenos', () => {
+    const activity = days('2026-11-02', '2026-11-16', '2026-11-18', '2026-11-27');
+    // Lunes de la semana siguiente: todavía no se ha entrenado
+    expect(computeActivityStats(activity, '2026-11-30')).toEqual({
+      daysTrained: 4,
+      thisWeek: 0,
+      currentWeekStreak: 2,
+      bestWeekStreak: 2,
+    });
+    // Si pasa una semana entera sin entrenar, la racha se pierde
+    expect(computeActivityStats(activity, '2026-12-07').currentWeekStreak).toBe(0);
+  });
+
+  it('solo cuenta sesiones terminadas con series hechas', async () => {
+    const active = await startSession({ date: '2026-11-20' });
+    await addExerciseToSession(active.id, { exerciseId: 'ex:x', exerciseName: 'X' }, { sets: 1 });
+    const [set] = await getSessionSets(active.id);
+    await updateSet(set.id, { weightKg: 50, reps: 10 });
+    await setSetCompleted(set.id, true);
+    let activity = buildDailyActivity(await db.workoutSessions.toArray(), await db.workoutSets.toArray());
+    expect(activity.size).toBe(0);
+
+    await finishSession(active.id);
+    activity = buildDailyActivity(await db.workoutSessions.toArray(), await db.workoutSets.toArray());
+    expect(activity.get('2026-11-20')).toMatchObject({ sets: 1, volumeKg: 500 });
+  });
+
+  it('pinta el día al terminar un entreno y muestra el detalle al tocarlo', async () => {
+    const session = await startSession({ date: getTodayIsoDate() });
+    await addExerciseToSession(session.id, { exerciseId: 'ex:x', exerciseName: 'X' }, { sets: 2 });
+    render(<TrainingHeatmap />);
+    expect(await screen.findByText(/0 training days/)).toBeInTheDocument();
+
+    for (const set of await getSessionSets(session.id)) {
+      await updateSet(set.id, { weightKg: 40, reps: 10 });
+      await setSetCompleted(set.id, true);
+    }
+    await finishSession(session.id);
+
+    const cell = await screen.findByRole('button', { name: /: 2 sets/ });
+    expect(cell).toHaveAttribute('data-level', '1');
+    await waitFor(() => expect(screen.getByText(/1 training day/)).toBeInTheDocument());
+    fireEvent.click(cell);
+    expect(screen.getByText(/Free session · 2 sets · 800 kg/)).toBeInTheDocument();
+  });
+});

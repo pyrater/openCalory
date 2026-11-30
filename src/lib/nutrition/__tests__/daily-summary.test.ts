@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, test, expect } from 'vitest';
+import { describe, it, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import {
   aggregateDailySummary,
@@ -12,6 +12,8 @@ import HomePage from '@/app/page';
 import { useLoggerStore } from '@/stores/logger-store';
 import { db } from '@/lib/db/opencalory-db';
 import type { FoodLogEntry, UserGoals } from '@/types/nutrition';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
 
 describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
   // Exact test specified in task-11-brief.md
@@ -572,13 +574,12 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
       expect(screen.getByText('7D Bank')).toBeInTheDocument();
       expect(screen.getByText('Logged Entries')).toBeInTheDocument();
 
-      expect(screen.queryByText('Breakfast')).not.toBeInTheDocument();
-      expect(screen.queryByText('Lunch')).not.toBeInTheDocument();
-      expect(screen.queryByText('Dinner')).not.toBeInTheDocument();
-      expect(screen.queryByText('Snacks')).not.toBeInTheDocument();
-
       const loggedSection = screen.getByRole('region', { name: 'Logged Entries' });
       expect(within(loggedSection).getByText('No entries logged yet')).toBeInTheDocument();
+      for (const name of ['Breakfast', 'Lunch', 'Dinner', 'Snack']) {
+        const meal = within(loggedSection).getByRole('region', { name });
+        expect(within(meal).getByText('0 kcal total')).toBeVisible();
+      }
 
       // Date navigation: click previous day
       const prevBtn = screen.getByRole('button', { name: /previous day/i });
@@ -591,12 +592,13 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
       expect(useLoggerStore.getState().activeDate).toBe('2026-11-14');
 
       // Logged Entries quick add button opens search drawer
-      const addFoodBtn = within(loggedSection).getByRole('button', { name: /add food/i });
+      const addFoodBtn = within(loggedSection).getByRole('button', { name: 'Add food to Breakfast' });
       fireEvent.click(addFoodBtn);
       expect(useLoggerStore.getState().activeSheet).toBe('search');
+      expect(useLoggerStore.getState().activeMealSlot).toBe('breakfast');
     });
 
-    it('renders logged entries as a flat list without meal-slot groupings and deletes entries', async () => {
+    it('groups dashboard foods by meal and updates the subtotal after deletion', async () => {
       await db.foodLogs.clear();
       await db.foodLogs.bulkAdd([
         {
@@ -653,17 +655,19 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
         expect(within(loggedSection).getByText('Oatmeal Bowl')).toBeInTheDocument();
       });
 
-      // Flat list with no meal-slot group distinctions
       expect(within(loggedSection).getByText('2 items')).toBeInTheDocument();
-      expect(within(loggedSection).queryByText('Breakfast')).not.toBeInTheDocument();
-      expect(within(loggedSection).queryByText('Lunch')).not.toBeInTheDocument();
-      expect(within(loggedSection).queryByText('Dinner')).not.toBeInTheDocument();
-      expect(within(loggedSection).queryByText('Snacks')).not.toBeInTheDocument();
+      const breakfast = within(loggedSection).getByRole('region', { name: 'Breakfast' });
+      expect(within(breakfast).getByText('Oatmeal Bowl')).toBeVisible();
+      expect(within(breakfast).getByText('320 kcal total')).toBeVisible();
+      const dinner = within(loggedSection).getByRole('region', { name: 'Dinner' });
+      expect(within(dinner).getByText('Grilled Salmon')).toBeVisible();
+      expect(within(dinner).getByText('375 kcal total')).toBeVisible();
+      expect(within(loggedSection).getByRole('region', { name: 'Snack' })).toBeVisible();
 
-      // Delete one item directly from the flat list
       fireEvent.click(within(loggedSection).getByRole('button', { name: /delete oatmeal bowl/i }));
       await waitFor(() => {
         expect(within(loggedSection).queryByText('Oatmeal Bowl')).not.toBeInTheDocument();
+        expect(within(breakfast).getByText('0 kcal total')).toBeVisible();
       });
 
       await db.foodLogs.clear();

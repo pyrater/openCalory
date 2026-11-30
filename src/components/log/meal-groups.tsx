@@ -1,0 +1,74 @@
+'use client';
+
+import { useId, type ReactNode } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { Plus } from 'lucide-react';
+import type { FoodLogEntry } from '@/types/nutrition';
+
+const MEALS = [
+  { id: 'breakfast', label: 'Breakfast' },
+  { id: 'lunch', label: 'Lunch' },
+  { id: 'dinner', label: 'Dinner' },
+  { id: 'snack', label: 'Snack' },
+] as const;
+
+export function mealCategory(slot?: string) {
+  const key = slot?.trim().toLowerCase();
+  return key === 'snacks' ? 'snack' : MEALS.find(meal => meal.id === key)?.id ?? 'log';
+}
+
+export function MealCategorySelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface-sub px-3 py-1.5 text-xs font-semibold text-foreground">
+      <span>Meal category</span>
+      <select value={mealCategory(value)} onChange={e => onChange(e.target.value)}
+        className="min-h-9 rounded-lg border border-border bg-card px-2 py-1 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm">
+        <option value="log">Unassigned</option>
+        {MEALS.map(meal => <option key={meal.id} value={meal.id}>{meal.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function MealGroups({ entries, onAdd, renderEntry }: {
+  entries: readonly FoodLogEntry[];
+  onAdd?: (meal: string) => void;
+  renderEntry: (entry: FoodLogEntry, index: number) => ReactNode;
+}) {
+  const id = useId();
+  const buckets = new Map<string, { entries: FoodLogEntry[]; calories: number }>();
+  for (const entry of entries) {
+    const key = mealCategory(entry.mealSlot);
+    const bucket = buckets.get(key) ?? { entries: [], calories: 0 };
+    bucket.entries.push(entry);
+    bucket.calories += Number(entry.nutritionSnapshot?.calories) || 0;
+    buckets.set(key, bucket);
+  }
+  const groups = buckets.has('log') ? [...MEALS, { id: 'log', label: 'Unassigned' }] : MEALS;
+
+  return (
+    <div className="space-y-2">
+      {groups.map(meal => {
+        const bucket = buckets.get(meal.id);
+        const heading = `${id}-${meal.id}`;
+        return (
+          <section key={meal.id} aria-labelledby={heading} className="overflow-hidden rounded-2xl border border-border/50 bg-card">
+            <div className="flex min-h-11 items-center gap-3 bg-surface-sub/40 pl-4 pr-2">
+              <h3 id={heading} className="flex-1 text-xs font-semibold text-foreground">{meal.label}</h3>
+              <span className="text-xs font-semibold tabular-nums text-[var(--macro-calories)]">{Math.round(bucket?.calories ?? 0).toLocaleString()} kcal total</span>
+              {onAdd && meal.id !== 'log' && (
+                <button type="button" aria-label={`Add food to ${meal.label}`} onClick={() => onAdd(meal.id)}
+                  className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-sub hover:text-foreground">
+                  <Plus className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <ul hidden={!bucket?.entries.length} className="divide-y divide-border/60 border-t border-border/50">
+              <AnimatePresence initial={false}>{bucket?.entries.map(renderEntry)}</AnimatePresence>
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

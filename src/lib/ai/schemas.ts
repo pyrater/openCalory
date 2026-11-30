@@ -167,6 +167,7 @@ export const AiMealScanResponseSchema = z.preprocess(
 
 export const AiMealIdeaSchema = z.object({
   title: z.string().trim().min(1),
+  slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).optional().catch(undefined),
   prepMinutes: optionalNonNegativeNumber,
   summary: optionalTrimmedString,
   items: z.array(AiMealItemSchema).min(1),

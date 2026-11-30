@@ -19,6 +19,7 @@ import type { CustomRecipe, CustomRecipeIngredient, FoodItem, FoodLogEntry } fro
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/log',
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 function makeEntry(

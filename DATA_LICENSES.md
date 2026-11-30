@@ -41,3 +41,7 @@ The committed Core catalog (`public/data/food-catalog.db.gz`, 130,362 deeply ded
 ## Reproducing or Extending the Catalog
 
 - Unified built-in catalog (committed): `npm run food-db:build`
+
+## Strength Training Exercise Catalog
+
+The bundled strength-exercise reference catalog at `public/data/exercises.json` is derived from **exercemus/exercises** (MIT License). The upstream project and source code are available at <https://github.com/exercemus/exercises>; attribution is retained in the catalog metadata. User-created exercises are user content and are not part of that catalog. Strength sessions, routines, custom exercises, and the rest timer are stored locally in a profile-specific IndexedDB/localStorage namespace; they are not currently included in cloud sync or the nutrition backup/export flows.

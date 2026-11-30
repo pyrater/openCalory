@@ -14,6 +14,7 @@ import {
 } from '@/lib/ai/schemas';
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { MEAL_SLOTS } from '@/lib/pantry/model';
 
 function isFiniteNumber(val: unknown): val is number {
   return typeof val === 'number' && Number.isFinite(val);
@@ -40,11 +41,18 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     );
   }
 
-  const { remaining, preferencePrompt, preference } = body as {
+  const { remaining, preferencePrompt, preference, planSlots } = body as {
     remaining?: unknown;
     preferencePrompt?: unknown;
     preference?: unknown;
+    planSlots?: unknown;
   };
+
+  if (planSlots !== undefined && (!Array.isArray(planSlots) || !planSlots.length ||
+    planSlots.length > MEAL_SLOTS.length || new Set(planSlots).size !== planSlots.length ||
+    !planSlots.every(slot => MEAL_SLOTS.includes(slot)))) {
+    return NextResponse.json({ error: 'Choose one or more distinct meal categories.' }, { status: 400, headers: NO_STORE_HEADERS });
+  }
 
   if (!remaining || typeof remaining !== 'object' || Array.isArray(remaining)) {
     return NextResponse.json(
@@ -84,7 +92,7 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       : typeof preference === 'string'
         ? preference
         : '';
-  const trimmedPreference = rawPref.trim();
+  const trimmedPreference = rawPref.trim().slice(0, 4000);
 
   const config = getServerAiConfig();
   if (!config.isConfigured) {
@@ -96,7 +104,9 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
 
   const promptText = [
     'Output JSON immediately without extended thinking.',
-    `Generate 3 to 4 practical, delicious whole-food and Filipino-friendly meal ideas tailored to fit this remaining daily macro budget: ${safeRemaining.calories} kcal, ${safeRemaining.protein}g protein, ${safeRemaining.carbs}g carbs, ${safeRemaining.fat}g fat, ${safeRemaining.fiber}g fiber.`,
+    Array.isArray(planSlots)
+      ? `Generate exactly ${planSlots.length} practical meals in this order: ${planSlots.join(', ')}. The combined budget for these meals is ${safeRemaining.calories} kcal, ${safeRemaining.protein}g protein, ${safeRemaining.carbs}g carbs, ${safeRemaining.fat}g fat, ${safeRemaining.fiber}g fiber. Return an explicit slot field on each meal, using the exact requested category. When inventory is provided, prioritize those ingredients and keep extra purchases minimal.`
+      : `Generate 3 to 4 practical, delicious whole-food and Filipino-friendly meal ideas tailored to fit this remaining daily macro budget: ${safeRemaining.calories} kcal, ${safeRemaining.protein}g protein, ${safeRemaining.carbs}g carbs, ${safeRemaining.fat}g fat, ${safeRemaining.fiber}g fiber.`,
     trimmedPreference
       ? `USER PREFERENCE / PANTRY NOTES (honor closely): "${trimmedPreference}".`
       : 'Include a practical mix of high-protein lutong bahay / Filipino-friendly staples and quick whole-food meals.',
@@ -147,6 +157,10 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     signal.throwIfAborted();
     progress?.('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealIdeasResponseSchema);
+    if (Array.isArray(planSlots) && (parsed.ideas.length !== planSlots.length ||
+      planSlots.some(slot => parsed.ideas.filter(idea => idea.slot === slot).length !== 1))) {
+      return NextResponse.json({ error: 'The AI did not return all requested meal categories. Please retry.' }, { status: 422, headers: NO_STORE_HEADERS });
+    }
     const enrichedIdeas: AiMealIdea[] = await Promise.all(
       parsed.ideas.map(async (idea) => ({
         ...idea,

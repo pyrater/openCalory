@@ -1,0 +1,145 @@
+"use client";
+
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Flame } from "lucide-react";
+import { trainingDb as db } from "@/lib/training/training-db";
+import {
+  activityLevel,
+  buildDailyActivity,
+  buildYearGrid,
+  computeActivityStats,
+  type ActivityLevel,
+} from "@/lib/training/activity";
+import { formatShortDateEs } from "@/lib/training/weekdays";
+import { getTodayIsoDate } from "@/stores/logger-store";
+import { triggerHaptic } from "@/lib/motion";
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+const LEVEL_COLOR: Record<ActivityLevel, string> = {
+  0: "var(--surface-sub)",
+  1: "color-mix(in srgb, var(--brand) 32%, var(--surface-sub))",
+  2: "color-mix(in srgb, var(--brand) 55%, var(--surface-sub))",
+  3: "color-mix(in srgb, var(--brand) 78%, var(--surface-sub))",
+  4: "var(--brand)",
+};
+
+const CELL = "w-3 h-3 rounded-[3px]";
+
+/**
+ * Calendario anual de entrenos (estilo gráfico de contribuciones): un cuadrado
+ * por día, más intenso cuantas más sets. Se actualiza solo al terminar una session.
+ */
+export function TrainingHeatmap() {
+  const today = getTodayIsoDate();
+  const [selected, setSelected] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const activity = useLiveQuery(async () => {
+    const [sessions, sets] = await Promise.all([db.workoutSessions.toArray(), db.workoutSets.toArray()]);
+    return buildDailyActivity(sessions, sets);
+  }, []);
+
+  const grid = useMemo(() => buildYearGrid(today), [today]);
+  const stats = useMemo(() => computeActivityStats(activity ?? new Map(), today), [activity, today]);
+
+  // Arranca mostrando las weeks más recientes.
+  const ready = activity !== undefined;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [ready]);
+
+  if (!activity) return null;
+  const detail = selected ? activity.get(selected) : undefined;
+
+  return (
+    <section className="bg-card border border-border rounded-2xl p-4 space-y-3" aria-label="Training calendar" data-testid="training-heatmap">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-foreground">Consistency</h2>
+          <p className="text-xs text-muted-foreground">
+            {stats.daysTrained} {stats.daysTrained === 1 ? "training day" : "training days"} in the last year
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-brand-soft text-brand text-xs font-bold shrink-0">
+          <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+          {stats.currentWeekStreak} {stats.currentWeekStreak === 1 ? "week" : "weeks"}
+        </span>
+      </div>
+
+      <div className="flex gap-1.5">
+        <div className="flex flex-col gap-[3px] pt-[18px] text-[9px] leading-3 text-muted-foreground" aria-hidden="true">
+          {["L", "", "X", "", "V", "", "D"].map((label, i) => (
+            <span key={i} className="h-3">{label}</span>
+          ))}
+        </div>
+        <div ref={scrollRef} className="flex-1 min-w-0 overflow-x-auto no-scrollbar">
+          <div className="flex gap-[3px] w-max">
+            {grid.map((week, w) => {
+              const monday = week[0] as string;
+              const month = Number(monday.slice(5, 7)) - 1;
+              const previousMonth = w > 0 ? Number((grid[w - 1][0] as string).slice(5, 7)) - 1 : -1;
+              return (
+                <div key={monday} className="flex flex-col gap-[3px]">
+                  <span className="h-[15px] w-3 text-[9px] leading-[15px] text-muted-foreground whitespace-nowrap overflow-visible" aria-hidden="true">
+                    {month !== previousMonth && w < grid.length - 1 ? MONTHS[month] : ""}
+                  </span>
+                  {week.map((date, d) => {
+                    if (!date) return <span key={d} className={CELL} aria-hidden="true" />;
+                    const day = activity.get(date);
+                    const level = activityLevel(day?.sets ?? 0);
+                    const outline = date === today ? "ring-1 ring-foreground/60" : date === selected ? "ring-1 ring-foreground" : "";
+                    if (!day) {
+                      return <span key={d} className={`${CELL} ${outline}`} style={{ background: LEVEL_COLOR[0] }} aria-hidden="true" />;
+                    }
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        data-level={level}
+                        aria-label={`${formatShortDateEs(date)}: ${day.sets} sets`}
+                        aria-pressed={selected === date}
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setSelected(selected === date ? null : date);
+                        }}
+                        className={`${CELL} ${outline} block p-0`}
+                        style={{ background: LEVEL_COLOR[level] }}
+                      />
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <span className="tabular-nums">
+        This week: {stats.thisWeek} · Best streak: {stats.bestWeekStreak} weeks
+        </span>
+        <span className="flex items-center gap-1" aria-hidden="true">
+          Less
+          {([0, 1, 2, 3, 4] as const).map((l) => (
+            <span key={l} className="w-2.5 h-2.5 rounded-[2px]" style={{ background: LEVEL_COLOR[l] }} />
+          ))}
+          More
+        </span>
+      </div>
+
+      {detail ? (
+        <p className="text-xs text-foreground bg-surface-sub rounded-xl px-3 py-2" aria-live="polite">
+          <strong>{formatShortDateEs(detail.date)}</strong> · {detail.routines.join(", ")} · {detail.sets} sets ·{" "}
+          {Math.round(detail.volumeKg).toLocaleString("es-ES")} kg
+        </p>
+      ) : (
+        stats.daysTrained === 0 && (
+          <p className="text-xs text-muted-foreground">Finish your first session to fill in your first square.</p>
+        )
+      )}
+    </section>
+  );
+}

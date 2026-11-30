@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import React, { act } from 'react';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { db } from '@/lib/db/opencalory-db';
 import {
   copyLogsFromDate,
@@ -262,7 +262,7 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
   });
 
   describe('UI Component: MealSlotsView & LogPage', () => {
-    test('renders unified logged entries list without meal-slot groupings and copies yesterday', async () => {
+    test('copies yesterday and groups foods under their original meals with calorie subtotals', async () => {
       // Seed user goals
       await db.userGoals.put({
         id: 'active',
@@ -320,12 +320,7 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
 
       render(React.createElement(MealSlotsView));
 
-      // No Breakfast / Lunch / Dinner / Snacks headings anywhere
       expect(screen.getByText('Logged Entries')).toBeInTheDocument();
-      expect(screen.queryByText('Breakfast')).not.toBeInTheDocument();
-      expect(screen.queryByText('Lunch')).not.toBeInTheDocument();
-      expect(screen.queryByText('Dinner')).not.toBeInTheDocument();
-      expect(screen.queryByText('Snacks')).not.toBeInTheDocument();
 
       // Check "Copy Yesterday" button is present (after useLiveQuery resolves)
       const copyBtn = await screen.findByRole('button', { name: /^copy yesterday$/i });
@@ -336,21 +331,26 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
         fireEvent.click(copyBtn);
       });
 
-      // Today should now have both copied entries in the unified list
+      // Today should have both entries in their original meal categories.
       await waitFor(async () => {
         const todayLogs = await db.foodLogs.where('date').equals('2026-11-14').toArray();
         expect(todayLogs).toHaveLength(2);
       });
 
       await waitFor(() => {
-        expect(screen.getByText('Greek Yogurt')).toBeInTheDocument();
-        expect(screen.getByText('Chicken Bowl')).toBeInTheDocument();
+        const breakfast = within(screen.getByRole('region', { name: 'Breakfast' }));
+        const dinner = within(screen.getByRole('region', { name: 'Dinner' }));
+        expect(breakfast.getByText('Greek Yogurt')).toBeVisible();
+        expect(breakfast.getByText('130 kcal total')).toBeVisible();
+        expect(dinner.getByText('Chicken Bowl')).toBeVisible();
+        expect(dinner.getByText('420 kcal total')).toBeVisible();
       });
 
       // Test + Add button triggers openSheet('search')
-      const addFoodBtn = screen.getByRole('button', { name: /add food/i });
+      const addFoodBtn = screen.getByRole('button', { name: 'Add food to Lunch' });
       fireEvent.click(addFoodBtn);
       expect(useLoggerStore.getState().activeSheet).toBe('search');
+      expect(useLoggerStore.getState().activeMealSlot).toBe('lunch');
 
       // Test delete entry
       const deleteBtn = screen.getByRole('button', { name: /delete greek yogurt/i });

@@ -15,6 +15,7 @@ const { mockUsePathname } = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 describe('AppShell', () => {

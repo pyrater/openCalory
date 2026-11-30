@@ -46,6 +46,7 @@ import {
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { FoodSearchRow } from './food-search/food-search-row';
 import { FoodPortionPanel } from './food-search/food-portion-panel';
+import { MealCategorySelect, mealCategory } from '@/components/log/meal-groups';
 import { FoodStagedTray } from './food-search/food-staged-tray';
 import { resolveDefaultFoodSelection } from './food-search/food-search-utils';
 import type {
@@ -113,7 +114,7 @@ function FoodSearchContent({
   const showUndoToast = useLoggerStore((s) => s.showUndoToast);
 
   const effectiveDate = date ?? storeDate;
-  const effectiveMealSlot = mealSlot ?? storeMealSlot;
+  const [effectiveMealSlot, setMealSlot] = useState<string>(() => mealCategory(mealSlot ?? storeMealSlot));
 
   const [query, setQuery] = useState(() => searchInitialQuery || '');
   const [activeTab, setActiveTab] = useState<HistoryTab>('recents');
@@ -1040,6 +1041,9 @@ function FoodSearchContent({
           </button>
         </div>
 
+        <div className="pt-3 shrink-0">
+          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} />
+        </div>
         {/* Portion Selector View */}
         {selectedFood ? (
           <FoodPortionPanel

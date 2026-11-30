@@ -21,6 +21,8 @@ import { AppShell } from '@/components/shell/app-shell';
 import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
+import { MealGroups } from '@/components/log/meal-groups';
+import { TrainingTodayCard } from '@/components/training/training-today-card';
 import {
   PageStagger,
   ScrollReveal,
@@ -577,6 +579,11 @@ export default function HomePage() {
           >
             {/* Left Column: Quick Coaching Strip + Logged Entries (absorbs vertical slack beside Micronutrients) */}
             <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+              <TrainingTodayCard />
+              <Link href="/pantry" className="touch-target flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+                <span><span className="block text-sm font-bold">Pantry &amp; meal plan</span><span className="block text-xs text-muted-foreground">Use what you have to plan your meals</span></span>
+                <span aria-hidden="true">→</span>
+              </Link>
               {/* Contextual Coaching & Body Strip: AI Meal Ideas + Weight Trend */}
               <div
                 data-testid="dashboard-quick-tools"
@@ -671,7 +678,7 @@ export default function HomePage() {
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => openSheet('search')}
+                    onClick={() => openSheet('search', 'log')}
                     aria-label="Add food"
                     className="touch-target flex items-center gap-1 px-3 py-1 rounded-full liquid-pill-glass text-xs font-semibold text-foreground"
                   >
@@ -689,10 +696,9 @@ export default function HomePage() {
 
               {isLoadingLogs ? (
                 <FoodRowSkeleton count={3} />
-              ) : sortedLogs.length > 0 ? (
-                <ul className="rounded-2xl bg-card border border-border/50 overflow-hidden divide-y divide-border/60">
-                  <AnimatePresence initial={false}>
-                  {sortedLogs.map((log, idx) => {
+              ) : (
+                <>
+                <MealGroups entries={sortedLogs} onAdd={meal => openSheet('search', meal)} renderEntry={(log, idx) => {
                     const entryTime = formatEntryTime(log.createdAt);
                     const isExpanded = expandedEntryId === log.id;
                     const micros = log.nutritionSnapshot?.micros;
@@ -856,11 +862,9 @@ export default function HomePage() {
                         </div>
                       </motion.li>
                     );
-                  })}
-                  </AnimatePresence>
-                </ul>
-              ) : (
-                <div className="rounded-2xl bg-card border border-border/50 p-6 sm:p-8 text-center">
+                }} />
+                {sortedLogs.length === 0 && (
+                <div className="mt-2 rounded-2xl bg-card border border-border/50 p-6 sm:p-8 text-center">
                   <svg
                     viewBox="0 0 64 64"
                     className="w-12 h-12 mx-auto mb-3 text-muted-foreground/75"
@@ -894,13 +898,15 @@ export default function HomePage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => openSheet('search')}
+                    onClick={() => openSheet('search', 'log')}
                     className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Log Food</span>
                   </button>
                 </div>
+                )}
+                </>
               )}
               </section>
             </div>

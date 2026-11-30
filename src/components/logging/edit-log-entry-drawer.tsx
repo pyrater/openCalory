@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MealCategorySelect } from '@/components/log/meal-groups';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
@@ -257,6 +258,7 @@ function EditLogEntryContent({
   const [amount, setAmount] = useState<string>(() => String(entry.amount ?? 0));
   const [unit, setUnit] = useState<string>(() => entry.unit || 'g');
   const [logDate, setLogDate] = useState<string>(() => entry.date);
+  const [mealSlot, setMealSlot] = useState(() => entry.mealSlot ?? 'log');
   const [note, setNote] = useState<string>(() => entry.note ?? '');
 
   const [directMacroEdit, setDirectMacroEdit] = useState<boolean>(
@@ -576,7 +578,7 @@ function EditLogEntryContent({
       const updated: FoodLogEntry = {
         id: entry.id,
         date: logDate.trim() || entry.date,
-        mealSlot: entry.mealSlot ?? 'log',
+        mealSlot,
         foodId: entry.foodId,
         name: directMacroEdit ? directName.trim() || entry.name : entry.name,
         source: entry.source,
@@ -990,6 +992,7 @@ function EditLogEntryContent({
 
           {/* Log Date & Note */}
           <div className="space-y-3">
+            <MealCategorySelect value={mealSlot} onChange={setMealSlot} />
             <div className="bg-surface-sub border border-border rounded-xl p-3 flex items-center justify-between gap-3">
               <label
                 htmlFor="edit-entry-date"

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
+import { MealGroups } from './meal-groups';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -550,7 +551,7 @@ export function MealSlotsView() {
             {!isSelectMode && sortedLogs.length > 0 && (
               <button
                 type="button"
-                onClick={() => openSheet('search')}
+                onClick={() => openSheet('search', 'log')}
                 aria-label="Add food"
                 className="touch-target tactile-press flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-sub hover:bg-foreground hover:text-background text-xs font-semibold text-foreground"
               >
@@ -563,10 +564,9 @@ export function MealSlotsView() {
 
         {isLoadingLogs ? (
           <FoodRowSkeleton count={3} />
-        ) : sortedLogs.length > 0 ? (
-          <ul className="rounded-2xl bg-card border border-border/50 overflow-hidden divide-y divide-border/60">
-            <AnimatePresence initial={false}>
-            {sortedLogs.map((entry, idx) => {
+        ) : (
+          <>
+          <MealGroups entries={sortedLogs} onAdd={isSelectMode ? undefined : meal => openSheet('search', meal)} renderEntry={(entry, idx) => {
               const entryTime = formatEntryTime(entry.createdAt);
               const isSelected = isSelectMode && selectedIdSet.has(entry.id);
               const isExpanded = !isSelectMode && expandedEntryId === entry.id;
@@ -765,10 +765,8 @@ export function MealSlotsView() {
                   </div>
                 </motion.li>
               );
-            })}
-            </AnimatePresence>
-          </ul>
-        ) : (
+          }} />
+          {sortedLogs.length === 0 && (
           <div className="rounded-2xl bg-card border border-border/50 p-6 sm:p-8 text-center">
             <svg
               viewBox="0 0 64 64"
@@ -826,7 +824,7 @@ export function MealSlotsView() {
               )}
               <button
                 type="button"
-                onClick={() => openSheet('search')}
+                onClick={() => openSheet('search', 'log')}
                 className="touch-target tactile-press inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-foreground text-background text-xs font-semibold hover:opacity-90"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -834,6 +832,8 @@ export function MealSlotsView() {
               </button>
             </div>
           </div>
+          )}
+          </>
         )}
 
         {/* Sticky Multi-Select Action Bar */}

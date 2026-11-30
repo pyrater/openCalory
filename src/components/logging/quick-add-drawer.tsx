@@ -3,6 +3,7 @@
 import { getActiveProfile } from '@/lib/auth/profile-client';
 import { profileDraftKey, QUICK_ADD_DRAFT_KEY } from '@/lib/db/profile-drafts';
 import React, { useState, useEffect, useRef } from 'react';
+import { MealCategorySelect, mealCategory } from '@/components/log/meal-groups';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, RefreshCw, Zap, AlertCircle, RotateCcw } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
@@ -60,7 +61,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
   const storeMealSlot = useLoggerStore((s) => s.activeMealSlot);
 
   const effectiveDate = date ?? storeDate;
-  const effectiveMealSlot = mealSlot ?? storeMealSlot;
+  const [effectiveMealSlot, setMealSlot] = useState<string>(() => mealCategory(mealSlot ?? storeMealSlot));
 
   const [initialDraft] = useState<Partial<QuickAddDraft>>(readQuickAddDraft);
   const [name, setName] = useState(initialDraft.name ?? 'Quick Add');
@@ -304,6 +305,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="pt-4 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} />
           <div>
             <label htmlFor="quick-add-name" className="block text-[11px] font-medium text-muted-foreground mb-1">
               Description (Optional)

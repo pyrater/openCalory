@@ -396,11 +396,6 @@ async function runSyncWithCentralDb(
       throw new Error(data.error || 'Central DB sync returned an error');
     }
 
-    safeSetLocalStorage(MIGRATED_KEY, '1');
-    safeRemoveLocalStorage(DIRTY_SYNC_KEY);
-    if (effectivePushMode === 'replace') {
-      safeRemoveLocalStorage(PENDING_REPLACE_SYNC_KEY);
-    }
   } else {
     const res = await profileFetch('/api/db/sync', {
       method: 'GET',
@@ -424,6 +419,37 @@ async function runSyncWithCentralDb(
 
   if (useLoggerStore.getState().syncAuthLocked) {
     useLoggerStore.getState().setSyncAuthLocked(false);
+  }
+
+  if (data.configured === false) {
+    if (isProfileDocumentLocked()) throw new SyncAuthError('Profile session changed');
+    safeSetLocalStorage(DIRTY_SYNC_KEY, '1');
+    const [foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, tombstones] =
+      await Promise.all([
+        dbInstance.foodLogs.count(),
+        dbInstance.foodsCache.count(),
+        dbInstance.customRecipes.count(),
+        dbInstance.userGoals.count(),
+        dbInstance.weightLogs.count(),
+        dbInstance.pinnedFoods.count(),
+        dbInstance.tombstones.count(),
+      ]);
+    return {
+      ok: true,
+      configured: false,
+      mode: data.mode ?? 'vercel-ephemeral',
+      label: data.label ?? 'Temporal',
+      counts: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, tombstones },
+      syncedAt: Date.now(),
+    };
+  }
+
+  if (needsPush) {
+    safeSetLocalStorage(MIGRATED_KEY, '1');
+    safeRemoveLocalStorage(DIRTY_SYNC_KEY);
+    if (effectivePushMode === 'replace') {
+      safeRemoveLocalStorage(PENDING_REPLACE_SYNC_KEY);
+    }
   }
 
   const incoming = data.tables ?? {};

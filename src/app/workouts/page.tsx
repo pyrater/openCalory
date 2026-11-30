@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Activity, Dumbbell, Footprints, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { SettingsHeaderLink } from "@/components/shell/settings-header-link";
@@ -120,6 +121,7 @@ export default function WorkoutsPage() {
         <StaggerItem>
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div><h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Workouts</h1><p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Cardio, strength, and Garmin activities</p></div>
+            <Link href="/workouts/training" className="touch-target inline-flex items-center gap-2 px-4 min-h-[42px] rounded-full liquid-pill-glass text-xs font-semibold"><Dumbbell className="w-3.5 h-3.5" aria-hidden="true" />Strength training</Link>
             <button type="button" onClick={() => void syncGarmin()} disabled={busy || loading} className="touch-target tactile-press inline-flex items-center gap-2 px-4 min-h-[42px] rounded-full liquid-pill-glass text-xs font-semibold disabled:opacity-50">
               <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />{busy ? "Syncing…" : garminConnected ? "Sync Garmin" : "Import Garmin"}
             </button>

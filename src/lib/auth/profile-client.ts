@@ -26,6 +26,8 @@ export function isProfileDocumentLocked(): boolean {
   try { return window.sessionStorage.getItem("opencalory_profile_locked") === "1"; } catch { return false; }
 }
 
+export function getBoundProfileStorageId(): string { return fixedProfile ? (fixedProfile.isOwner ? 'owner' : fixedProfile.id) : 'local'; }
+
 export async function profileFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const url = new URL(input, typeof location === "undefined" ? "http://localhost" : location.href);
   const privatePath = url.pathname.startsWith("/api/") && (url.pathname !== "/api/auth/sync-session" || init.method === "DELETE");
@@ -62,13 +64,16 @@ export async function clearActiveBrowserProfile(): Promise<void> {
     try { localStorage.removeItem(prefix + key); } catch { /* storage unavailable */ }
   }
   const { QUICK_ADD_DRAFT_KEY, RECIPE_DRAFT_KEY, profileDraftKey } = await import("@/lib/db/profile-drafts");
-  for (const key of [QUICK_ADD_DRAFT_KEY, RECIPE_DRAFT_KEY]) {
+  const { PANTRY_STORAGE_KEY } = await import("@/lib/pantry/model");
+  try { localStorage.removeItem(`${PANTRY_STORAGE_KEY}:${getBoundProfileStorageId()}`); } catch { /* storage unavailable */ }
+  for (const key of [QUICK_ADD_DRAFT_KEY, RECIPE_DRAFT_KEY, 'nachofit_rest_timer']) {
     try { localStorage.removeItem(profileDraftKey(key, profile.isOwner ? 'owner' : profile.id)); } catch { /* storage unavailable */ }
   }
+  const { db: trainingDb } = await import("@/lib/training/training-db");
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      db.delete(),
+      Promise.all([db.delete(), trainingDb.delete()]),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Browser database deletion blocked')), 1500); }),
     ]);
   } finally { clearTimeout(timer); }
