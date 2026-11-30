@@ -117,6 +117,8 @@ Inventory and plans stay in this browser for the active profile; they are not sy
 
 Use **Meal category** in Food Search or Quick Add to choose **Breakfast**, **Lunch**, **Dinner**, or **Snack**. You can also tap **+** next to a meal in **Logged Entries** to preselect it.
 
+If you leave the category on **Auto (by time)**, new foods go to Breakfast (05:00–08:59), Lunch (11:00–13:59), Dinner (17:00–20:59), or Snack (all other times) based on your device’s local time when you save. This does not change the selected log date or reclassify existing entries.
+
 The **Dashboard** and **Food Log** show the foods and calorie subtotal for each meal on the selected day. To move a food, open the entry and choose **Edit → Meal category**. Unassigned foods still count toward the daily total.
 
 ---

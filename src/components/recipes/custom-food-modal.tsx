@@ -12,6 +12,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { compressImageToJpeg } from '@/lib/media/image-compress';
 import {
   getServingOptionsForFood,
@@ -694,7 +695,7 @@ export function CustomFoodModal({
           const logEntry: FoodLogEntry = {
             id: generateId(),
             date: effectiveDate,
-            mealSlot: effectiveMealSlot,
+            mealSlot: resolveNewMealSlot(effectiveMealSlot),
             foodId: foodItem.id,
             name: foodItem.name,
             source: foodItem.source,

@@ -14,6 +14,7 @@ import {
   Edit,
 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import {
   getServingOptionsForFood,
   scaleFoodByOption,
@@ -236,7 +237,7 @@ function BarcodeScannerContent({
       const entry: FoodLogEntry = {
         id: generateId(),
         date: effectiveDate,
-        mealSlot: effectiveMealSlot,
+        mealSlot: resolveNewMealSlot(effectiveMealSlot),
         foodId: item.id,
         name: item.name,
         source: item.source,

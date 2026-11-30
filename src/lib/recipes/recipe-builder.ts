@@ -1,4 +1,5 @@
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import {
   formatPortionUnit,
   getServingOptionsForFood,
@@ -339,7 +340,7 @@ export async function logCustomRecipe(
   const entry: FoodLogEntry = {
     id: generateId(),
     date: params.date,
-    mealSlot: params.mealSlot ?? 'log',
+    mealSlot: resolveNewMealSlot(params.mealSlot),
     foodId: `recipe:${recipe.id}`,
     name: recipe.name,
     source: 'recipe',

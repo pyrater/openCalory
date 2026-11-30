@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useLoggerStore, getTodayIsoDate, AiDraftItem } from '@/stores/logger-store';
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { scaleNutrition } from '@/lib/nutrition/scaling';
 import { RDA_MICRONUTRIENT_METADATA } from '@/lib/nutrition/daily-summary';
 import { compressImageToJpeg } from '@/lib/media/image-compress';
@@ -844,7 +845,7 @@ export function AiMealScannerSheet({
         return {
           id: generateId(),
           date: effectiveDate,
-          mealSlot: effectiveMealSlot,
+          mealSlot: resolveNewMealSlot(effectiveMealSlot, now),
           foodId: item.verifiedFoodId || item.id,
           name: item.name,
           source: validSource,

@@ -46,7 +46,8 @@ import {
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { FoodSearchRow } from './food-search/food-search-row';
 import { FoodPortionPanel } from './food-search/food-portion-panel';
-import { MealCategorySelect, mealCategory } from '@/components/log/meal-groups';
+import { MealCategorySelect } from '@/components/log/meal-groups';
+import { mealCategory, resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { FoodStagedTray } from './food-search/food-staged-tray';
 import { resolveDefaultFoodSelection } from './food-search/food-search-utils';
 import type {
@@ -666,6 +667,7 @@ function FoodSearchContent({
     if (!selectedFood || isLogging) return;
     const entry = buildCurrentLogEntry();
     if (!entry) return;
+    entry.mealSlot = resolveNewMealSlot(entry.mealSlot, entry.createdAt);
     setIsLogging(true);
 
     try {
@@ -720,10 +722,11 @@ function FoodSearchContent({
           resolveDefaultFoodSelection(targetFood, entry.lastAmount, entry.lastUnit);
         const scaled = scaleFoodByOption(targetFood, quickAmount, option);
 
+        const now = Date.now();
         const logEntry: FoodLogEntry = {
           id: generateId(),
           date: effectiveDate,
-          mealSlot: effectiveMealSlot,
+          mealSlot: resolveNewMealSlot(effectiveMealSlot, now),
           foodId:
             entry.kind === 'recipe' ? `recipe:${entry.recipe.id}` : entry.food.id,
           name: entry.kind === 'recipe' ? entry.recipe.name : entry.food.name,
@@ -738,7 +741,7 @@ function FoodSearchContent({
             fiber: scaled.macros.fiber,
             micros: scaled.micros,
           },
-          createdAt: Date.now(),
+          createdAt: now,
         };
 
         await Promise.all([
@@ -832,6 +835,7 @@ function FoodSearchContent({
       const now = Date.now();
       const entriesToCommit = stagedEntries.map((item, idx) => ({
         ...item,
+        mealSlot: resolveNewMealSlot(item.mealSlot, now),
         createdAt: now + idx,
       }));
       const stagedIds = entriesToCommit.map((item) => item.id);
@@ -1042,7 +1046,7 @@ function FoodSearchContent({
         </div>
 
         <div className="pt-3 shrink-0">
-          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} />
+          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} auto />
         </div>
         {/* Portion Selector View */}
         {selectedFood ? (

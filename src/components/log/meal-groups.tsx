@@ -5,26 +5,20 @@ import { AnimatePresence } from 'motion/react';
 import { Plus } from 'lucide-react';
 import type { FoodLogEntry } from '@/types/nutrition';
 
-const MEALS = [
-  { id: 'breakfast', label: 'Breakfast' },
-  { id: 'lunch', label: 'Lunch' },
-  { id: 'dinner', label: 'Dinner' },
-  { id: 'snack', label: 'Snack' },
-] as const;
+import { MEAL_CATEGORIES, mealCategory } from '@/lib/nutrition/meal-category';
 
-export function mealCategory(slot?: string) {
-  const key = slot?.trim().toLowerCase();
-  return key === 'snacks' ? 'snack' : MEALS.find(meal => meal.id === key)?.id ?? 'log';
-}
-
-export function MealCategorySelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function MealCategorySelect({ value, onChange, auto = false }: {
+  value: string;
+  onChange: (value: string) => void;
+  auto?: boolean;
+}) {
   return (
     <label className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface-sub px-3 py-1.5 text-xs font-semibold text-foreground">
       <span>Meal category</span>
       <select value={mealCategory(value)} onChange={e => onChange(e.target.value)}
         className="min-h-9 rounded-lg border border-border bg-card px-2 py-1 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm">
-        <option value="log">Unassigned</option>
-        {MEALS.map(meal => <option key={meal.id} value={meal.id}>{meal.label}</option>)}
+        <option value="log">{auto ? 'Auto (by time)' : 'Unassigned'}</option>
+        {MEAL_CATEGORIES.map(meal => <option key={meal.id} value={meal.id}>{meal.label}</option>)}
       </select>
     </label>
   );
@@ -44,7 +38,7 @@ export function MealGroups({ entries, onAdd, renderEntry }: {
     bucket.calories += Number(entry.nutritionSnapshot?.calories) || 0;
     buckets.set(key, bucket);
   }
-  const groups = buckets.has('log') ? [...MEALS, { id: 'log', label: 'Unassigned' }] : MEALS;
+  const groups = buckets.has('log') ? [...MEAL_CATEGORIES, { id: 'log', label: 'Unassigned' }] : MEAL_CATEGORIES;
 
   return (
     <div className="space-y-2">

@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { AppShell } from '@/components/shell/app-shell';
 import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
@@ -233,7 +234,7 @@ export default function RecipesPage() {
       const entry: FoodLogEntry = {
         id: generateId(),
         date: activeDate,
-        mealSlot: activeMealSlot || 'log',
+        mealSlot: resolveNewMealSlot(activeMealSlot),
         foodId: food.id,
         name: food.name,
         source: food.source,
