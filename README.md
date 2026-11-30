@@ -16,7 +16,7 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 | **Workout logging** | Log cardio and strength workouts, estimate calories burned from a built-in activity catalog, or import workouts from Garmin Connect. See [Workout Logging](#workout-logging). |
 | **Calories by meal** | Assign foods to Breakfast, Lunch, Dinner, or Snack. Both the Dashboard and Food Log list foods by meal and show calorie subtotals for the selected day. See [Meal Breakdown](#meal-breakdown). |
 | **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
-| **Pantry and AI meal planning · Adapted from NachoFit** | Track what you have and generate a week of meals. Planned meals stay separate from your diary until you confirm them. See [Pantry and AI Meal Planning](#pantry-and-ai-meal-planning). |
+| **Meal Prep** | Manage recipes, custom foods, and your pantry from one menu. The pantry and AI meal planner were **Adapted from NachoFit**. See [Meal Prep](#meal-prep). |
 | **Local diary sync protection · Adapted from NachoFit** | Keep browser data and pending changes when the server reports that persistent storage is not configured. [Source](https://github.com/rnachoc/NachoFit/commit/31e1288). |
 | **Apple Health for households** | The upstream iOS Shortcut integration now supports a separate, revocable Shortcut key for each profile. The key is not a login credential. |
 | **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
@@ -73,7 +73,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
   - **In-App CSV/JSON Food Importer:** Bring your own food tables or restaurant menus—upload custom `.csv` or `.json` files directly in **Settings → Food Database Catalog** for instant schema validation and local indexing.
   - **Camera Barcode Scanner:** Scan packaged barcodes directly in the browser (`html5-qrcode`) and add custom barcode products when missing.
   - **Quick Add, Copy From Date & Pinned Foods:** Log raw macros directly, copy meals from yesterday/any date, or pin frequent foods and recipes.
-- **Custom Foods & Recipe Builder:** Create reusable custom foods and multi-ingredient recipes with cooked-weight yield overrides and portion pickers.
+- **Meal Prep:** Create reusable recipes and custom foods, track pantry inventory, and plan meals from [one page](#meal-prep).
 - **Optional AI Vision & Meal Assistant (Human-in-the-Loop):**
   - **AI Meal Photo Scan:** Snap or upload a meal photo to break it into estimated ingredients, adjust gram weights, or swap items against verified food entries before logging.
   - **Nutrition Label OCR:** Scan nutrition facts panels to auto-populate custom food entries.
@@ -87,10 +87,10 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 ### Workout Logging
 
-Open **Workouts** to log cardio or strength. The same selector opens from **Add exercise** inside a live training session. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+Open **Workouts → Log a workout** to log cardio or strength without starting a session. The same selector opens from **Add exercise** inside a live training session. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
 
 - **Cardio:** Enter distance in miles or kilometers and duration to calculate average speed. For example, 2 miles in 23 minutes is about 5.22 mph. Supported activities use speed to select a MET estimate; indoor rowing can use average watts.
-- **Calorie override:** Choose **Enter calories manually** to record a machine or wearable reading instead of the estimate. **Reset** restores the estimate.
+- **Calorie override:** The **Estimated calories burned (kcal)** field fills in automatically when enough details are available. Type directly in the field to record a machine or wearable reading instead. Clear your value and leave the field to restore the estimate.
 - **Custom workouts:** Choose **Custom activity** or **Custom exercise** and name it. Reusable presets are stored in this browser for the active profile. You can enter a MET directly or use a calorie reading, duration, and body weight to estimate one. Resistance is recorded, but machine resistance levels alone do not determine MET.
 
 Estimates use the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/) where applicable. They are not measurements; lifted weight does not affect the estimate. You can save a workout without calorie information.
@@ -99,21 +99,29 @@ If Garmin Connect is linked, use **Sync Garmin** to import recorded workouts. Ga
 
 ### Strength Training
 
-Open **Workouts → Strength Training**, or use the strength card on the Dashboard to open training or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
+Open **Workouts** or use the strength card on the Dashboard to train or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
 
 - **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
 - **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
 - **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
-- **Yearly activity heatmap:** See when you trained and track consistency. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
+- **Yearly activity heatmap:** See every day from January 1 through December 31. Today is outlined, and completed training sets color the dates. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
 
-In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. Logged activities and their calorie totals stay with the session in Training History and are not duplicated in the standalone activity log. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
+In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. The **History** tab shows completed sessions alongside standalone workouts and Garmin activities. Activities logged inside a session appear only within that session. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
 
-### Pantry and AI Meal Planning
+### Meal Prep
 
-Open **Pantry & meal plan** from the Dashboard. Both features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
+Choose **Meal Prep** (formerly **Recipes**) from the main menu. The same page (`/recipes`) has three tabs:
+
+- **Recipes:** Select **New Recipe** to build a reusable, multi-ingredient recipe. Set the cooked weight for yield and use the portion picker when logging.
+- **Custom Foods:** Select **Create Custom Food** to save a reusable food or barcode product. Use nutrition label OCR to fill in nutrition facts from a photo.
+- **Pantry & Meal Plan:** Track ingredients and plan meals around what you have. The Dashboard shortcut and old `/pantry` bookmarks both open this tab (`/recipes?tab=pantry`).
+
+#### Pantry and AI Meal Planning
+
+The pantry and AI meal planner were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
 
 - **Pantry inventory:** Add ingredients to your pantry, fridge, or freezer, then see which suggested ingredients do not match your inventory. [Source](https://github.com/rnachoc/NachoFit/commit/ac5eace)
-- **AI meal planning:** With an AI provider configured, generate one day or seven days of Breakfast, Lunch, Dinner, and Snack suggestions using your nutrition targets, preferences, inventory, and saved recipe names. Completed days are saved as they arrive; retry missing days or regenerate a single meal. Use **Review & Log** to inspect portions before adding the meal to the diary. [Source](https://github.com/rnachoc/NachoFit/commit/787ac50)
+- **AI meal planning:** With an AI provider configured, pick a start date and choose **Fill this day** or **Plan 7 days**. Completed meals are saved as they arrive; retry missing slots or regenerate a single meal. Nothing enters the diary until you use **Review & Log** and confirm it. [Source](https://github.com/rnachoc/NachoFit/commit/787ac50)
 
 Inventory and plans stay in this browser for the active profile; they are not synced or backed up. Generating a plan sends relevant inventory, preferences, recipe names, and nutrition targets to your configured AI provider. Check ingredients yourself before relying on suggestions for allergies.
 
@@ -124,6 +132,12 @@ Use **Meal category** in Food Search or Quick Add to choose **Breakfast**, **Lun
 If you leave the category on **Auto (by time)**, new foods go to Breakfast (05:00–08:59), Lunch (11:00–13:59), Dinner (17:00–20:59), or Snack (all other times) based on your device’s local time when you save. This does not change the selected log date or reclassify existing entries.
 
 The **Dashboard** and **Food Log** show the foods and calorie subtotal for each meal on the selected day. To move a food, open the entry and choose **Edit → Meal category**. Unassigned foods still count toward the daily total.
+
+#### Share a meal or food
+
+In **Food Log**, tap the share icon on a meal heading, or expand a food and tap **Share**. You can also use **Share selected** in multi-select mode. Choose **Copy link** and send it in a message. The recipient opens it on the same openCalory instance, signs into their own profile if prompted, chooses a date and meal category, then taps **Add to my Food Log**.
+
+The link contains the selected food names, portions, and nutrition snapshot, but not notes, account identifiers, or other diary entries. Anyone with the link can read that snapshot; the link does not expire, so only send it to someone you trust. The saved entries are independent copies.
 
 ---
 

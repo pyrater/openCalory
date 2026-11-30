@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CalendarDays, ChevronDown, Dumbbell, Play, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
@@ -13,6 +13,7 @@ import { RoutineEditorSheet } from "@/components/training/routine-editor-sheet";
 import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
 import { useExerciseNames } from "@/components/training/use-exercise-names";
+import { WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
 import { db } from "@/lib/training/training-db";
 import { FREE_SESSION_TITLE, sessionTitle } from "@/lib/training/session-title";
 import { computeVolumeKg, createRoutine, deleteSession, startSession } from "@/lib/training/repo";
@@ -27,8 +28,22 @@ type Tab = "today" | "routines" | "history";
 const cardClass = "bg-card border border-border/50 rounded-2xl p-4";
 
 export default function TrainingPage() {
+  return <Suspense fallback={null}><TrainingDashboard /></Suspense>;
+}
+
+function TrainingDashboard() {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("today");
+  const params = useSearchParams();
+  const requestedTab = params.get("tab");
+  const tab: Tab = requestedTab === "history" || requestedTab === "routines" ? requestedTab : "today";
+  const setTab = (next: Tab) => {
+    if (next === tab) return;
+    const query = new URLSearchParams(params);
+    if (next === "today") query.delete("tab");
+    else query.set("tab", next);
+    const search = query.toString();
+    window.history.replaceState(null, "", search ? `?${search}` : window.location.pathname);
+  };
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
   const today = getTodayIsoDate();
   const todayKey = getWeekdayKey(today);
@@ -73,9 +88,9 @@ export default function TrainingPage() {
         <StaggerItem>
           <header className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Strength training</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Workouts</h1>
               <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Weekday routines, live sessions, and history
+                Cardio, strength, and Garmin activities
               </p>
             </div>
             <SettingsHeaderLink />
@@ -101,7 +116,20 @@ export default function TrainingPage() {
           />
         </StaggerItem>
 
-        <TrainingHeatmap />
+        {tab !== "routines" && (
+          <WorkoutActivityLog showHistory={tab === "history"} onSaved={() => setTab("history")}>
+            {tab === "history" && (
+              <section className="space-y-3" aria-labelledby="session-history-heading">
+                <h2 id="session-history-heading" className="text-base font-bold">Session history</h2>
+                {history === undefined ? (
+                  <p className="text-sm text-muted-foreground">Loading completed sessions…</p>
+                ) : history.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Completed sessions will appear here.</p>
+                ) : history.map((s) => <HistoryCard key={s.id} session={s} />)}
+              </section>
+            )}
+          </WorkoutActivityLog>
+        )}
         {tab === "today" && (
           <StaggerItem className="space-y-4">
             {activeSession && (
@@ -181,7 +209,12 @@ export default function TrainingPage() {
 
             {(history ?? []).length > 0 && (
               <section className={cardClass}>
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Recent sessions</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Recent sessions</h2>
+                  <button type="button" onClick={() => setTab("history")} className="touch-target text-xs font-semibold underline underline-offset-2">
+                    View history
+                  </button>
+                </div>
                 <ul className="mt-2 space-y-1.5">
                   {(history ?? []).slice(0, 3).map((s) => (
                     <li key={s.id} className="flex justify-between text-sm">
@@ -221,16 +254,8 @@ export default function TrainingPage() {
           </StaggerItem>
         )}
 
-        {tab === "history" && (
-          <StaggerItem className="space-y-3">
-            {(history ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-6">Completed sessions will appear here.</p>
-            )}
-            {(history ?? []).map((s) => (
-              <HistoryCard key={s.id} session={s} />
-            ))}
-          </StaggerItem>
-        )}
+
+        {tab !== "history" && <TrainingHeatmap />}
       </PageStagger>
 
       <RoutineEditorSheet routineId={editingRoutineId} onClose={() => setEditingRoutineId(null)} />

@@ -14,6 +14,7 @@ import {
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { CopyFromDateDrawer } from './copy-from-date-drawer';
+import { ShareMealSheet } from './meal-share';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import {
   SPRING_EXPRESSIVE,
@@ -38,6 +39,7 @@ import {
   Calendar,
   ChefHat,
   CheckSquare,
+  Share2,
   X,
 } from 'lucide-react';
 
@@ -90,6 +92,7 @@ export function MealSlotsView() {
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [isCopyDrawerOpen, setIsCopyDrawerOpen] = useState(false);
+  const [shareEntries, setShareEntries] = useState<readonly FoodLogEntry[] | null>(null);
   const [selectionState, setSelectionState] = useState<{
     date: string;
     active: boolean;
@@ -566,7 +569,7 @@ export function MealSlotsView() {
           <FoodRowSkeleton count={3} />
         ) : (
           <>
-          <MealGroups entries={sortedLogs} onAdd={isSelectMode ? undefined : meal => openSheet('search', meal)} renderEntry={(entry, idx) => {
+          <MealGroups entries={sortedLogs} onAdd={isSelectMode ? undefined : meal => openSheet('search', meal)} onShare={isSelectMode ? undefined : setShareEntries} renderEntry={(entry, idx) => {
               const entryTime = formatEntryTime(entry.createdAt);
               const isSelected = isSelectMode && selectedIdSet.has(entry.id);
               const isExpanded = !isSelectMode && expandedEntryId === entry.id;
@@ -724,7 +727,7 @@ export function MealSlotsView() {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               tabIndex={isExpanded ? 0 : -1}
@@ -745,6 +748,15 @@ export function MealSlotsView() {
                             >
                               <CopyPlus className="w-3 h-3" aria-hidden="true" />
                               <span>Log Again</span>
+                            </button>
+                            <button
+                              type="button"
+                              tabIndex={isExpanded ? 0 : -1}
+                              onClick={() => setShareEntries([entry])}
+                              aria-label={`Share ${entry.name}`}
+                              className="touch-target tactile-press inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground hover:bg-surface-elevated"
+                            >
+                              <Share2 className="size-3" aria-hidden="true" /> Share
                             </button>
                           </div>
                         </div>
@@ -908,6 +920,10 @@ export function MealSlotsView() {
                 <CopyPlus className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
                 <span>Copy to Date...</span>
               </button>
+              <button type="button" onClick={() => setShareEntries(activeSelectedEntries)}
+                className="touch-target tactile-press inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-surface-sub px-3.5 py-2 text-xs font-semibold hover:bg-card">
+                <Share2 className="size-3.5" aria-hidden="true" /> Share selected
+              </button>
 
               <button
                 type="button"
@@ -927,6 +943,7 @@ export function MealSlotsView() {
         targetDate={activeDate}
         onClose={() => setIsCopyDrawerOpen(false)}
       />
+      {shareEntries && <ShareMealSheet entries={shareEntries} onClose={() => setShareEntries(null)} />}
 
       <RecipeBuilderModal
         isOpen={Boolean(recipeSeedIngredients)}

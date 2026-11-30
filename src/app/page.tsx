@@ -580,8 +580,8 @@ export default function HomePage() {
             {/* Left Column: Quick Coaching Strip + Logged Entries (absorbs vertical slack beside Micronutrients) */}
             <div className="lg:col-span-7 space-y-5 sm:space-y-6">
               <TrainingTodayCard />
-              <Link href="/pantry" className="touch-target flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
-                <span><span className="block text-sm font-bold">Pantry &amp; meal plan</span><span className="block text-xs text-muted-foreground">Use what you have to plan your meals</span></span>
+              <Link href="/recipes?tab=pantry" className="touch-target flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+                <span><span className="block text-sm font-bold">Pantry &amp; Meal Plan</span><span className="block text-xs text-muted-foreground">Use what you have to plan your meals</span></span>
                 <span aria-hidden="true">→</span>
               </Link>
               {/* Contextual Coaching & Body Strip: AI Meal Ideas + Weight Trend */}

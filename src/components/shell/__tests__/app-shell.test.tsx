@@ -15,6 +15,7 @@ const { mockUsePathname } = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -196,11 +197,11 @@ describe('AppShell', () => {
     expect(nav).toHaveTextContent(/dashboard/i);
     expect(nav).toHaveTextContent(/food log/i);
     expect(nav).toHaveTextContent(/trends/i);
-    expect(nav).toHaveTextContent(/recipes/i);
+    expect(nav).toHaveTextContent(/meal prep/i);
     expect(nav).not.toHaveTextContent(/settings/i);
 
     expect(screen.getByRole('link', { name: /trends/i })).toHaveAttribute('href', '/trends');
-    expect(screen.getByRole('link', { name: /recipes/i })).toHaveAttribute('href', '/recipes');
+    expect(screen.getByRole('link', { name: 'Meal Prep' })).toHaveAttribute('href', '/recipes');
 
     fireEvent.click(screen.getByRole('button', { name: /open quick actions/i }));
     const weighInBtn = screen.getByRole('button', { name: /log weigh-in/i });
@@ -345,7 +346,7 @@ describe('AppShell', () => {
     const pages = [
       { name: 'Dashboard', node: <HomePage />, path: '/', hasSearchStrip: true },
       { name: 'Food Log', node: <LogPage />, path: '/log', hasSearchStrip: true },
-      { name: 'Recipes', node: <RecipesPage />, path: '/recipes', hasSearchStrip: false },
+      { name: 'Meal Prep', node: <RecipesPage />, path: '/recipes', hasSearchStrip: false },
     ];
 
     for (const page of pages) {

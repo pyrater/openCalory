@@ -5,6 +5,7 @@ import { KeyRound, Lock } from 'lucide-react';
 import { useLoggerStore } from '@/stores/logger-store';
 import { ShakeOnError } from '@/components/motion/motion-primitives';
 import { notifyProfileSessionChanged } from '@/lib/auth/profile-client';
+import { redirectAfterMealShareSignIn } from '@/lib/nutrition/meal-share';
 
 export interface SyncUnlockCardProps {
   onUnlocked?: () => void;
@@ -50,7 +51,7 @@ export function SyncUnlockCard({
       setPassphrase('');
       if (data.profileMode) {
         notifyProfileSessionChanged();
-        window.location.replace('/');
+        redirectAfterMealShareSignIn();
         return;
       }
       useLoggerStore.getState().setSyncAuthLocked(false);

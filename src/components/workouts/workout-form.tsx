@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Dumbbell, Footprints } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db/opencalory-db";
@@ -11,7 +11,7 @@ import { manualWorkoutSchema, type ManualWorkout } from "@/lib/workouts/model";
 import { readWorkoutPresets, saveWorkoutPreset, type WorkoutPreset } from "@/lib/workouts/presets";
 import {
   cardioSpeedMph, estimateWorkoutCalories, filterActivities,
-  findActivity, inferWorkoutMet, isWorkoutBodyWeight, MAX_WORKOUT_MINUTES,
+  findActivity, inferWorkoutMet, isWorkoutBodyWeight, MAX_WORKOUT_CALORIES, MAX_WORKOUT_MINUTES,
   resolveWorkoutMet,
 } from "@/lib/workouts/activity-catalog";
 
@@ -59,8 +59,9 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
   const [manualSpeed, setManualSpeed] = useState("");
   const [resistance, setResistance] = useState(editing?.resistance === undefined ? "" : String(editing.resistance));
   const [explicitMet, setExplicitMet] = useState(editing?.activityName && editing.met !== undefined ? String(editing.met) : "");
-  const [overrideEnabled, setOverrideEnabled] = useState(editing?.caloriesOverride !== undefined);
-  const [caloriesOverride, setCaloriesOverride] = useState(editing?.caloriesOverride === undefined ? "" : String(editing.caloriesOverride));
+  // Null follows the estimate; an empty draft lets the user replace the whole number.
+  const [caloriesDraft, setCaloriesDraft] = useState<string | null>(editing?.caloriesOverride === undefined ? null : String(editing.caloriesOverride));
+  const caloriesHintId = useId();
   const [saveAsReusable, setSaveAsReusable] = useState(false);
   const [savedChoices, setSavedChoices] = useState<WorkoutPreset[]>([]);
   const [error, setError] = useState("");
@@ -94,10 +95,14 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
   const estimateWeightKg = bodyWeight === "" ? availableWeight : Number(bodyWeight) / (weightUnit === "lb" ? KG_TO_LB : 1);
   const measuredWeightKg = weightInput === null ? weightKg : weightInput === "" ? undefined : Number(weightInput) / (weightUnit === "lb" ? KG_TO_LB : 1);
   const met = explicitMet === "" ? resolveWorkoutMet(kind, selectedName, speed, averageWatts === "" ? undefined : Number(averageWatts)) : Number(explicitMet);
-  const caloriesEstimate = estimateWorkoutCalories(met, minutes ?? 0, estimateWeightKg);
-  const guessedMet = overrideEnabled && caloriesOverride !== "" && isWorkoutBodyWeight(estimateWeightKg) ? inferWorkoutMet(Number(caloriesOverride), minutes ?? 0, estimateWeightKg) : undefined;
+  const caloriesOverride = caloriesDraft ? Number(caloriesDraft) : undefined;
+  const useRecordedLegacy = isLegacySaved && isLegacySaved.calories !== undefined && isLegacySaved.caloriesOverride === undefined
+    && minutes === isLegacySaved.durationMinutes && bodyWeight === "" && (explicitMet === "" || met === isLegacySaved.met)
+    && distanceKm === isLegacySaved.distanceKm && speed === isLegacySaved.speedMph
+    && averageWatts === (isLegacySaved.averageWatts?.toString() ?? "");
+  const caloriesEstimate = useRecordedLegacy ? isLegacySaved.calories : selectedName ? estimateWorkoutCalories(met, minutes ?? 0, estimateWeightKg) : undefined;
+  const guessedMet = caloriesOverride === undefined ? undefined : inferWorkoutMet(caloriesOverride, minutes ?? 0, estimateWeightKg);
   const metForSave = explicitMet !== "" ? Number(explicitMet) : guessedMet ?? met;
-  const estimate = overrideEnabled ? (caloriesOverride === "" ? undefined : Number(caloriesOverride)) : caloriesEstimate;
   const listChoices = savedChoices.filter(choice => choice.kind === kind);
   const selectedActivity = findActivity(kind, selectedName);
   const selectedOutsideFilter = selectedActivity && !groups.some(group => group.activities.some(activity => activity.name === selectedActivity.name));
@@ -106,9 +111,8 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
     event.preventDefault();
     setError("");
     if (!selectedName) { setError("Enter a custom name or choose an activity or exercise."); return; }
-    const useRecordedLegacy = Boolean(isLegacySaved && minutes === isLegacySaved.durationMinutes && !overrideEnabled);
-    const calories = useRecordedLegacy ? isLegacySaved?.calories : estimate;
-    const estimateWeight = useRecordedLegacy ? isLegacySaved?.estimateWeightKg : caloriesEstimate !== undefined || overrideEnabled ? estimateWeightKg : undefined;
+    const calories = caloriesOverride ?? caloriesEstimate;
+    const estimateWeight = useRecordedLegacy && caloriesOverride === undefined ? isLegacySaved.estimateWeightKg : calories !== undefined ? estimateWeightKg : undefined;
     const base = {
       id: editing?.id ?? crypto.randomUUID(), date: selectedDate, name: selectedName, kind, source: "manual" as const,
       durationMinutes: minutes, calories, estimateWeightKg: estimateWeight,
@@ -117,7 +121,7 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
       ...(averageWatts !== "" ? { averageWatts: Number(averageWatts) } : {}),
       ...(resistance !== "" ? { resistance: Number(resistance) } : {}),
       ...(Number.isFinite(metForSave) && metForSave > 0 ? { met: metForSave } : {}),
-      ...(overrideEnabled && calories !== undefined ? { caloriesOverride: calories } : {}),
+      ...(caloriesOverride !== undefined ? { caloriesOverride } : {}),
       ...(name === CUSTOM_ENTRY || saved?.activityName ? { activityName: saved?.activityName ?? selectedName } : editing?.activityName ? { activityName: editing.activityName } : {}),
     };
     const result = manualWorkoutSchema.safeParse(kind === "cardio" ? base : {
@@ -130,7 +134,7 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
         saveWorkoutPreset({ id: `${presetIdPrefix}${kind}-${selectedName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}`, name: selectedName, kind,
           activityName: name === CUSTOM_ENTRY ? selectedName : undefined, distanceKm, speedMph: speed,
           averageWatts: averageWatts === "" ? undefined : Number(averageWatts), resistance: resistance === "" ? undefined : Number(resistance),
-          durationMinutes: minutes, met: metForSave, caloriesOverride: overrideEnabled && caloriesOverride !== "" ? Number(caloriesOverride) : undefined });
+          durationMinutes: minutes, met: metForSave, caloriesOverride });
         setSavedChoices(readWorkoutPresets().filter(preset => preset.id.startsWith(presetIdPrefix)));
       } catch { setError("Workout saved, but the reusable preset could not be stored in this browser."); }
     }
@@ -146,7 +150,7 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Workout type">{(["cardio", "strength"] as const).map(choice => <button key={choice} type="button" onClick={() => { if (choice !== kind) { setKind(choice); setName(""); setActivityQuery(""); setError(""); } }} aria-pressed={kind === choice} className={`touch-target rounded-xl border px-3 py-2.5 text-xs font-semibold capitalize flex items-center justify-center gap-2 ${kind === choice ? "border-foreground/40 bg-foreground/10 text-foreground" : "border-border text-muted-foreground"}`}>{choice === "cardio" ? <Footprints className="w-4 h-4" aria-hidden="true" /> : <Dumbbell className="w-4 h-4" aria-hidden="true" />}{choice}</button>)}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="min-w-0 text-xs font-medium space-y-1.5 sm:col-span-2"><label htmlFor="exercise-search">Find an exercise</label><input id="exercise-search" type="search" value={activityQuery} onChange={e => setActivityQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(); }} placeholder={kind === "cardio" ? "Filter by activity or pace (e.g. run 9 mph)" : "Filter by exercise (e.g. bench press)"} className={fieldClass} aria-describedby="exercise-search-feedback" /><span id="exercise-search-feedback" aria-live="polite" className="block text-[11px] font-normal text-muted-foreground">{matches === 0 ? "No matching exercises." : `${matches} ${matches === 1 ? "exercise" : "exercises"} available. Choose one below.`}</span></div>
-        <label className="min-w-0 text-xs font-medium space-y-1.5"><span>Activity / exercise</span><select value={name} onChange={e => { const value = e.target.value; setName(value); if (value !== CUSTOM_ENTRY) setCustomName(""); const presetChoice = savedChoices.find(choice => choice.kind === kind && `preset:${choice.id}` === value); if (presetChoice) { setExplicitMet(presetChoice.met === undefined ? "" : String(presetChoice.met)); setDuration(presetChoice.durationMinutes === undefined ? "" : String(presetChoice.durationMinutes)); setDistance(presetChoice.distanceKm === undefined ? "" : String(presetChoice.distanceKm)); setDistanceUnit("km"); setManualSpeed(presetChoice.speedMph === undefined ? "" : String(presetChoice.speedMph)); setAverageWatts(presetChoice.averageWatts === undefined ? "" : String(presetChoice.averageWatts)); setResistance(presetChoice.resistance === undefined ? "" : String(presetChoice.resistance)); setOverrideEnabled(false); setCaloriesOverride(""); } }} className={fieldClass}><option value="">Choose {kind === "cardio" ? "an activity" : "an exercise"}</option>{editing?.kind === kind && <option value={SAVED_ENTRY}>{editing.name} (saved entry)</option>}{selectedOutsideFilter && <option value={selectedActivity.name}>{selectedActivity.name}</option>}{listChoices.map(choice => <option key={`saved:${choice.id}`} value={`preset:${choice.id}`}>{choice.name} (saved)</option>)}{groups.map(group => <optgroup key={group.label} label={group.label}>{group.activities.map(activity => <option key={activity.name} value={activity.name}>{activity.name}</option>)}</optgroup>)}<option value={CUSTOM_ENTRY}>Custom {kind === "cardio" ? "activity" : "exercise"}…</option></select></label>
+        <label className="min-w-0 text-xs font-medium space-y-1.5"><span>Activity / exercise</span><select value={name} onChange={e => { const value = e.target.value; setName(value); if (value !== CUSTOM_ENTRY) setCustomName(""); const presetChoice = savedChoices.find(choice => choice.kind === kind && `preset:${choice.id}` === value); if (presetChoice) { setExplicitMet(presetChoice.met === undefined ? "" : String(presetChoice.met)); setDuration(presetChoice.durationMinutes === undefined ? "" : String(presetChoice.durationMinutes)); setDistance(presetChoice.distanceKm === undefined ? "" : String(presetChoice.distanceKm)); setDistanceUnit("km"); setManualSpeed(presetChoice.speedMph === undefined ? "" : String(presetChoice.speedMph)); setAverageWatts(presetChoice.averageWatts === undefined ? "" : String(presetChoice.averageWatts)); setResistance(presetChoice.resistance === undefined ? "" : String(presetChoice.resistance)); setCaloriesDraft(null); } }} className={fieldClass}><option value="">Choose {kind === "cardio" ? "an activity" : "an exercise"}</option>{editing?.kind === kind && <option value={SAVED_ENTRY}>{editing.name} (saved entry)</option>}{selectedOutsideFilter && <option value={selectedActivity.name}>{selectedActivity.name}</option>}{listChoices.map(choice => <option key={`saved:${choice.id}`} value={`preset:${choice.id}`}>{choice.name} (saved)</option>)}{groups.map(group => <optgroup key={group.label} label={group.label}>{group.activities.map(activity => <option key={activity.name} value={activity.name}>{activity.name}</option>)}</optgroup>)}<option value={CUSTOM_ENTRY}>Custom {kind === "cardio" ? "activity" : "exercise"}…</option></select></label>
         {name === CUSTOM_ENTRY && <label className="text-xs font-medium space-y-1.5"><span>Custom {kind === "cardio" ? "activity" : "exercise"} name</span><input required maxLength={120} value={customName} onChange={e => setCustomName(e.target.value)} className={fieldClass} placeholder={kind === "cardio" ? "e.g. Trail run" : "e.g. Kettlebell complex"} /></label>}
         <label className="text-xs font-medium space-y-1.5"><span>Date</span><input required type="date" value={selectedDate} disabled={sessionDate} onChange={e => setDate(e.target.value)} className={fieldClass} /></label>
         {kind === "strength" && <><label className="text-xs font-medium space-y-1.5"><span>Sets</span><input required type="number" min="1" max="999" step="1" value={sets} onChange={e => setSets(e.target.value)} className={fieldClass} /></label><label className="text-xs font-medium space-y-1.5"><span>Reps per set</span><input required type="number" min="1" max="9999" step="1" value={reps} onChange={e => setReps(e.target.value)} className={fieldClass} /></label><label className="text-xs font-medium space-y-1.5"><span>Weight lifted ({weightUnit}) <span className="text-muted-foreground font-normal">(optional)</span></span><input type="number" min="0" step="0.1" value={weightInput ?? (weightKg === undefined ? "" : Number((weightUnit === "lb" ? weightKg * KG_TO_LB : weightKg).toFixed(1)))} onChange={e => setWeightInput(e.target.value)} placeholder={`e.g. 40 ${weightUnit}`} className={fieldClass} /></label></>}
@@ -155,9 +159,25 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
         {kind === "cardio" && <><label className="text-xs font-medium space-y-1.5"><span>Average power (W) <span className="text-muted-foreground font-normal">(optional)</span></span><input type="number" min="0" step="any" value={averageWatts} onChange={e => setAverageWatts(e.target.value)} className={fieldClass} /></label><label className="text-xs font-medium space-y-1.5"><span>Resistance <span className="text-muted-foreground font-normal">(optional)</span></span><input type="number" min="0" step="any" value={resistance} onChange={e => setResistance(e.target.value)} className={fieldClass} /></label></>}
         <label className="text-xs font-medium space-y-1.5"><span>Body weight ({weightUnit})</span><input type="number" min="0.1" max={weightUnit === "lb" ? 2204.62 : 1000} step="any" value={bodyWeight || (isWorkoutBodyWeight(availableWeight) ? Number((weightUnit === "lb" ? availableWeight * KG_TO_LB : availableWeight).toFixed(2)) : "")} onChange={e => setBodyWeight(e.target.value)} placeholder="For the calorie estimate" className={fieldClass} /></label>
         <label className="text-xs font-medium space-y-1.5"><span>MET value <span className="text-muted-foreground font-normal">(optional override)</span></span><input type="number" min="0.1" max="30" step="any" value={explicitMet} onChange={e => setExplicitMet(e.target.value)} placeholder={met ? String(met) : "Enter MET"} className={fieldClass} /></label>
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="block text-xs font-medium space-y-1.5">
+            <span>Estimated calories burned (kcal)</span>
+            <input type="number" inputMode="decimal" min="0" max={MAX_WORKOUT_CALORIES} step="any"
+              value={caloriesDraft ?? caloriesEstimate ?? ""}
+              onChange={e => setCaloriesDraft(e.target.value)}
+              onBlur={e => { if (caloriesDraft === "" && !e.currentTarget.validity.badInput) setCaloriesDraft(null); }}
+              placeholder="Auto when available" className={fieldClass} aria-describedby={caloriesHintId} />
+          </label>
+          <p id={caloriesHintId} className="text-[11px] text-muted-foreground">
+            {caloriesOverride !== undefined
+              ? "Your value will be saved. Clear it to use the estimate."
+              : "Calculated from activity, duration, and body weight when available. You can enter your own value."}
+            {" Source: "}<a href="https://pacompendium.com/adult-compendium/" target="_blank" rel="noreferrer" className="underline underline-offset-2">2024 Adult Compendium</a>.
+          </p>
+        </div>
       </div>
       {(name === CUSTOM_ENTRY || !savedChoices.some(choice => choice.name === selectedName && choice.kind === kind)) && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={saveAsReusable} onChange={e => setSaveAsReusable(e.target.checked)} />Save this custom workout for reuse</label>}
-      <section className="rounded-xl border border-border bg-surface-sub px-3 py-2.5" aria-label="Calorie estimate"><div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold"><span>{overrideEnabled ? "Calories to record" : "Estimated calories burned"}</span><output aria-live="polite" className="text-sm font-bold tabular-nums">{estimate === undefined ? "—" : `${estimate.toLocaleString()} kcal`}</output></div><p className="mt-1 text-[11px] text-muted-foreground">{caloriesEstimate === undefined ? "Choose an activity, enter duration and body weight for an estimate, or record calories directly." : "Estimated from activity intensity, duration, and body weight. Actual burn varies."}</p><label className="mt-2 flex items-center gap-2 text-xs font-medium"><input type="checkbox" checked={overrideEnabled} onChange={e => { setOverrideEnabled(e.target.checked); if (!e.target.checked) setCaloriesOverride(""); }} />Enter calories manually</label>{overrideEnabled && <div className="mt-2 flex items-end gap-2"><label className="flex-1 text-xs font-medium space-y-1"><span>Calories burned</span><input required type="number" min="0" max="100000" step="1" value={caloriesOverride} onChange={e => setCaloriesOverride(e.target.value)} className={fieldClass} /></label><button type="button" onClick={() => { setOverrideEnabled(false); setCaloriesOverride(""); }} className="touch-target rounded-full border border-border px-3 min-h-[40px] text-xs">Reset</button></div>}<p className="mt-1 text-[11px] text-muted-foreground">Source: <a href="https://pacompendium.com/adult-compendium/" target="_blank" rel="noreferrer" className="underline underline-offset-2">2024 Adult Compendium</a>.</p></section>
+
 
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving} className="touch-target px-4 min-h-[40px] rounded-full bg-foreground text-background text-xs font-semibold disabled:opacity-50">{saving ? "Saving…" : submitLabel ?? (editing ? "Save changes" : "Add workout")}</button>{(onCancel || editing) && <button type="button" onClick={onCancel} className="touch-target px-4 min-h-[40px] rounded-full liquid-pill-glass text-xs font-semibold">Cancel</button>}</div>

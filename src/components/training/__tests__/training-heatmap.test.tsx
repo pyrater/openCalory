@@ -1,7 +1,7 @@
 import React from 'react';
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { db } from '@/lib/training/training-db';
 import { activityLevel, buildDailyActivity, buildYearGrid, computeActivityStats, type DayActivity } from '@/lib/training/activity';
 import { addExerciseToSession, finishSession, getSessionSets, setSetCompleted, startSession, updateSet } from '@/lib/training/repo';
@@ -16,16 +16,42 @@ describe('Calendario anual de entrenos', () => {
     await db.delete();
     await db.open();
   });
+  afterEach(() => vi.useRealTimers());
 
   it('gradúa la intensidad según las series', () => {
     expect([0, 1, 8, 9, 15, 16, 22, 23].map(activityLevel)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
   });
 
-  it('construye 53 semanas de lunes a domingo sin pintar días futuros', () => {
-    const grid = buildYearGrid('2026-12-02'); // miércoles
-    expect(grid).toHaveLength(53);
-    expect(grid[0][0]).toBe('2025-12-01');
-    expect(grid[52]).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', null, null, null, null]);
+  it.each([[2026, 365], [2028, 366]])('shows every date of %i in Monday-first month grids', (year, count) => {
+    const months = buildYearGrid(`${year}-02-15`);
+    const dates = months.flat(2).filter(Boolean);
+    expect(months).toHaveLength(12);
+    expect(new Set(dates).size).toBe(count);
+    expect(dates).toHaveLength(count);
+    expect(dates[0]).toBe(`${year}-01-01`);
+    expect(dates.at(-1)).toBe(`${year}-12-31`);
+    expect(dates.includes(`${year}-02-29`)).toBe(count === 366);
+    expect(months[0].flat().indexOf(`${year}-01-01`)).toBe(year === 2026 ? 3 : 5);
+  });
+
+  it('renders all English months with the local current day marked even without workouts', async () => {
+    vi.setSystemTime(new Date(2028, 1, 29, 12));
+    render(<TrainingHeatmap />);
+    const calendar = await screen.findByRole('region', { name: 'Training calendar' });
+    const monthLabels = within(calendar).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent);
+    expect(monthLabels).toEqual(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
+    expect(calendar.querySelectorAll('time')).toHaveLength(366);
+    expect(calendar.querySelector('[aria-current="date"]')).toHaveAttribute('datetime', '2028-02-29');
+    expect(calendar.querySelectorAll('[aria-current="date"]')).toHaveLength(1);
+    expect(calendar.querySelector('time[datetime="2028-12-31"]')).toHaveTextContent('31');
+    expect(within(calendar).getByText('0 training days in 2028')).toBeVisible();
+  });
+
+  it('counts only current-year dates through today without resetting an ongoing weekly streak', () => {
+    const activity = days('2025-12-22', '2025-12-29', '2026-01-01', '2026-01-03');
+    expect(computeActivityStats(activity, '2026-01-02')).toMatchObject({
+      daysTrained: 1, thisWeek: 2, currentWeekStreak: 2, bestWeekStreak: 2,
+    });
   });
 
   it('cuenta rachas semanales y no las rompe una semana actual aún sin entrenos', () => {

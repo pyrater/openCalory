@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Flame } from "lucide-react";
 import { trainingDb as db } from "@/lib/training/training-db";
@@ -11,11 +11,11 @@ import {
   computeActivityStats,
   type ActivityLevel,
 } from "@/lib/training/activity";
-import { formatShortDateEs } from "@/lib/training/weekdays";
+import { formatShortDateEs, WEEKDAY_ORDER, WEEKDAY_SHORT } from "@/lib/training/weekdays";
 import { getTodayIsoDate } from "@/stores/logger-store";
 import { triggerHaptic } from "@/lib/motion";
 
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
 const LEVEL_COLOR: Record<ActivityLevel, string> = {
   0: "var(--surface-sub)",
@@ -25,16 +25,26 @@ const LEVEL_COLOR: Record<ActivityLevel, string> = {
   4: "var(--brand)",
 };
 
-const CELL = "w-3 h-3 rounded-[3px]";
+const CELL = "flex min-w-0 items-center justify-center h-5 rounded text-[10px] sm:text-xs tabular-nums";
 
-/**
- * Calendario anual de entrenos (estilo gráfico de contribuciones): un cuadrado
- * por día, más intenso cuantas más sets. Se actualiza solo al terminar una session.
- */
 export function TrainingHeatmap() {
-  const today = getTodayIsoDate();
+  const [today, setToday] = useState(getTodayIsoDate);
   const [selected, setSelected] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const year = today.slice(0, 4);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(refresh, midnight.getTime() - now.getTime());
+    };
+    const refresh = () => { setToday(getTodayIsoDate()); schedule(); };
+    schedule();
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, []);
 
   const activity = useLiveQuery(async () => {
     const [sessions, sets] = await Promise.all([db.workoutSessions.toArray(), db.workoutSets.toArray()]);
@@ -44,24 +54,18 @@ export function TrainingHeatmap() {
   const grid = useMemo(() => buildYearGrid(today), [today]);
   const stats = useMemo(() => computeActivityStats(activity ?? new Map(), today), [activity, today]);
 
-  // Arranca mostrando las weeks más recientes.
-  const ready = activity !== undefined;
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [ready]);
-
   if (!activity) return null;
-  const detail = selected ? activity.get(selected) : undefined;
+  const detail = selected?.startsWith(`${year}-`) ? activity.get(selected) : undefined;
 
   return (
     <section className="bg-card border border-border rounded-2xl p-4 space-y-3" aria-label="Training calendar" data-testid="training-heatmap">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-foreground">Consistency</h2>
+          <h2 className="text-base font-bold text-foreground">{year} training calendar</h2>
           <p className="text-xs text-muted-foreground">
-            {stats.daysTrained} {stats.daysTrained === 1 ? "training day" : "training days"} in the last year
+            {stats.daysTrained} {stats.daysTrained === 1 ? "training day" : "training days"} in {year}
           </p>
+          <p className="mt-1 text-xs font-semibold text-foreground">Today · {formatShortDateEs(today)}</p>
         </div>
         <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-brand-soft text-brand text-xs font-bold shrink-0">
           <Flame className="w-3.5 h-3.5" aria-hidden="true" />
@@ -69,55 +73,48 @@ export function TrainingHeatmap() {
         </span>
       </div>
 
-      <div className="flex gap-1.5">
-        <div className="flex flex-col gap-[3px] pt-[18px] text-[9px] leading-3 text-muted-foreground" aria-hidden="true">
-          {["L", "", "X", "", "V", "", "D"].map((label, i) => (
-            <span key={i} className="h-3">{label}</span>
-          ))}
-        </div>
-        <div ref={scrollRef} className="flex-1 min-w-0 overflow-x-auto no-scrollbar">
-          <div className="flex gap-[3px] w-max">
-            {grid.map((week, w) => {
-              const monday = week[0] as string;
-              const month = Number(monday.slice(5, 7)) - 1;
-              const previousMonth = w > 0 ? Number((grid[w - 1][0] as string).slice(5, 7)) - 1 : -1;
-              return (
-                <div key={monday} className="flex flex-col gap-[3px]">
-                  <span className="h-[15px] w-3 text-[9px] leading-[15px] text-muted-foreground whitespace-nowrap overflow-visible" aria-hidden="true">
-                    {month !== previousMonth && w < grid.length - 1 ? MONTHS[month] : ""}
-                  </span>
-                  {week.map((date, d) => {
-                    if (!date) return <span key={d} className={CELL} aria-hidden="true" />;
-                    const day = activity.get(date);
-                    const level = activityLevel(day?.sets ?? 0);
-                    const outline = date === today ? "ring-1 ring-foreground/60" : date === selected ? "ring-1 ring-foreground" : "";
-                    if (!day) {
-                      return <span key={d} className={`${CELL} ${outline}`} style={{ background: LEVEL_COLOR[0] }} aria-hidden="true" />;
-                    }
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        data-level={level}
-                        aria-label={`${formatShortDateEs(date)}: ${day.sets} sets`}
-                        aria-pressed={selected === date}
-                        onClick={() => {
-                          triggerHaptic(6);
-                          setSelected(selected === date ? null : date);
-                        }}
-                        className={`${CELL} ${outline} block p-0`}
-                        style={{ background: LEVEL_COLOR[level] }}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            })}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+        {grid.map((month, index) => (
+          <div key={index} className="min-w-0 rounded-xl border border-border/60 p-1.5 sm:p-2">
+            <h3 className="mb-1 text-xs font-semibold text-foreground">
+              {MONTH_FORMAT.format(Date.UTC(Number(year), index, 1))}
+            </h3>
+            <div className="grid grid-cols-7 gap-0.5 text-center">
+              {WEEKDAY_ORDER.map((weekday) => (
+                <span key={weekday} aria-hidden="true" className="text-[9px] text-muted-foreground">{WEEKDAY_SHORT[weekday].short.slice(0, 2)}</span>
+              ))}
+              {month.flat().map((date, position) => {
+                if (!date) return <span key={position} aria-hidden="true" />;
+                const day = date <= today ? activity.get(date) : undefined;
+                const level = activityLevel(day?.sets ?? 0);
+                const isToday = date === today;
+                const label = `${formatShortDateEs(date)}${isToday ? " (Today)" : ""}`;
+                const appearance = isToday ? "font-bold ring-2 ring-inset ring-foreground" : date === selected ? "ring-1 ring-inset ring-foreground" : "";
+                const background = { background: LEVEL_COLOR[level] };
+                const number = Number(date.slice(8));
+                if (!day) return (
+                  <time key={position} dateTime={date} aria-current={isToday ? "date" : undefined} title={label}
+                    className={`${CELL} ${appearance} ${isToday ? "text-foreground" : "text-muted-foreground"}`} style={background}>
+                    {number}
+                  </time>
+                );
+                return (
+                  <button key={position} type="button" data-level={level}
+                    aria-label={`${label}: ${day.sets} ${day.sets === 1 ? "set" : "sets"}`}
+                    aria-pressed={selected === date}
+                    onClick={() => { triggerHaptic(6); setSelected(selected === date ? null : date); }}
+                    className={`${CELL} ${appearance} font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-1`}
+                    style={background}>
+                    <time dateTime={date} aria-current={isToday ? "date" : undefined}>{number}</time>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ))}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="tabular-nums">
         This week: {stats.thisWeek} · Best streak: {stats.bestWeekStreak} weeks
         </span>

@@ -4,6 +4,7 @@ import React, { useRef } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
 import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { MealSlotsView } from '@/components/log/meal-slots-view';
+import { SharedMealLink } from '@/components/log/meal-share';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -170,6 +171,7 @@ export default function LogPage() {
           <MealSlotsView />
         </StaggerItem>
       </PageStagger>
+      <SharedMealLink />
     </AppShell>
   );
 }

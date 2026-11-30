@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, useId, useState, useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
@@ -10,6 +11,7 @@ import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import { RecipePortionPickerModal } from '@/components/recipes/recipe-portion-picker-modal';
 import { CustomFoodModal } from '@/components/recipes/custom-food-modal';
+import { PantryMealPlan } from '@/components/recipes/pantry-meal-plan';
 import { RecipeCardSkeleton } from '@/components/ui/skeleton';
 import { togglePinEntry } from '@/lib/foods/search-history';
 import {
@@ -37,10 +39,32 @@ import {
   Package,
 } from 'lucide-react';
 
-type LibraryTab = 'recipes' | 'custom-foods';
+const MEAL_PREP_TABS = [
+  { value: 'recipes', label: 'Recipes' },
+  { value: 'custom-foods', label: 'Custom Foods' },
+  { value: 'pantry', label: 'Pantry & Meal Plan' },
+] as const;
+type MealPrepTab = (typeof MEAL_PREP_TABS)[number]['value'];
 
-export default function RecipesPage() {
-  const [activeTab, setActiveTab] = useState<LibraryTab>('recipes');
+export default function MealPrepPage() {
+  return <AppShell><Suspense fallback={null}><MealPrep /></Suspense></AppShell>;
+}
+
+function MealPrep() {
+  const tabsId = useId();
+  const tabButtons = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const requestedTab = useSearchParams()?.get('tab');
+  const activeTab = MEAL_PREP_TABS.find(({ value }) => value === requestedTab)?.value ?? 'recipes';
+  const tabId = (tab: MealPrepTab) => `${tabsId}-${tab}-tab`;
+  const panelId = (tab: MealPrepTab) => `${tabsId}-${tab}-panel`;
+  const selectTab = (tab: MealPrepTab) => {
+    if (tab === activeTab) return;
+    triggerHaptic(6);
+    const url = new URL(window.location.href);
+    if (tab === 'recipes') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', tab);
+    window.history.pushState(null, '', url);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [customFoodSearchQuery, setCustomFoodSearchQuery] = useState('');
 
@@ -289,21 +313,15 @@ export default function RecipesPage() {
   };
 
   return (
-    <AppShell>
       <PageStagger className="flex flex-col gap-5 sm:gap-6 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
         {/* Compact Header matching Dashboard & Trends */}
         <StaggerItem>
-        <header className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight truncate">
-              Recipes
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">
-              Saved recipes &amp; custom foods
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {activeTab === 'recipes' ? (
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight">
+            Meal Prep
+          </h1>
+          <div className="ml-auto flex items-center gap-2 shrink-0">
+            {activeTab === 'recipes' && (
               <button
                 type="button"
                 onClick={handleOpenCreateRecipe}
@@ -312,7 +330,8 @@ export default function RecipesPage() {
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>New Recipe</span>
               </button>
-            ) : (
+            )}
+            {activeTab === 'custom-foods' && (
               <button
                 type="button"
                 onClick={handleOpenCreateCustomFood}
@@ -327,70 +346,64 @@ export default function RecipesPage() {
         </header>
         </StaggerItem>
 
-        {/* Unified Toolbar Row: Segmented Tabs + Search (single horizontal row on md+) */}
-        <StaggerItem className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <StaggerItem>
           <div
             role="tablist"
-            aria-label="Recipes and Custom Foods tabs"
-            className="grid grid-cols-2 gap-1 p-1 bg-card border border-border/50 liquid-input-well rounded-full w-full md:w-auto md:min-w-[320px] shrink-0 overflow-hidden"
+            aria-label="Meal Prep sections"
+            className="grid w-full grid-cols-[1fr_1fr_1.25fr] gap-1 rounded-full border border-border/50 bg-card p-1 liquid-input-well sm:w-fit sm:grid-cols-[auto_auto_auto]"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'recipes'}
-              onClick={() => {
-                triggerHaptic(6);
-                setActiveTab('recipes');
-              }}
-              className={`relative tactile-press py-2 px-2.5 sm:px-4 rounded-full text-xs font-semibold transition-colors tabular-nums min-w-0 truncate ${
-                activeTab === 'recipes'
-                  ? 'text-background'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {activeTab === 'recipes' && (
-                <motion.span
-                  layoutId={isTestEnvironment() ? undefined : 'recipes-library-tab-pill'}
-                  transition={SPRING_PILL}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full bg-foreground liquid-glass-active-pill"
-                />
-              )}
-              <span className="relative z-10 truncate">
-                Recipes{recipes ? ` (${recipes.length})` : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'custom-foods'}
-              onClick={() => {
-                triggerHaptic(6);
-                setActiveTab('custom-foods');
-              }}
-              className={`relative tactile-press py-2 px-2.5 sm:px-4 rounded-full text-xs font-semibold transition-colors tabular-nums min-w-0 truncate ${
-                activeTab === 'custom-foods'
-                  ? 'text-background'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {activeTab === 'custom-foods' && (
-                <motion.span
-                  layoutId={isTestEnvironment() ? undefined : 'recipes-library-tab-pill'}
-                  transition={SPRING_PILL}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full bg-foreground liquid-glass-active-pill"
-                />
-              )}
-              <span className="relative z-10 truncate">
-                Custom Foods
-                {customFoods ? ` (${customFoods.length})` : ''}
-              </span>
-            </button>
+            {MEAL_PREP_TABS.map(({ value, label }, index) => {
+              const selected = value === activeTab;
+              return (
+                <button
+                  key={value}
+                  ref={(element) => { tabButtons.current[index] = element; }}
+                  id={tabId(value)}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId(value)}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectTab(value)}
+                  onKeyDown={(event) => {
+                    const count = MEAL_PREP_TABS.length;
+                    const next = event.key === 'ArrowRight' ? (index + 1) % count
+                      : event.key === 'ArrowLeft' ? (index + count - 1) % count
+                      : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    tabButtons.current[next]?.focus();
+                    selectTab(MEAL_PREP_TABS[next].value);
+                  }}
+                  className={`relative min-h-11 min-w-0 rounded-full px-1.5 py-2 text-xs font-semibold leading-tight transition-colors tactile-press sm:px-5 ${selected ? 'text-background' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId={isTestEnvironment() ? undefined : `${tabsId}-pill`}
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full bg-foreground liquid-glass-active-pill"
+                    />
+                  )}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
           </div>
+        </StaggerItem>
+
+        <div role="tabpanel" id={panelId('pantry')} aria-labelledby={tabId('pantry')} hidden={activeTab !== 'pantry'}>
+          <PantryMealPlan />
+        </div>
+        {MEAL_PREP_TABS.filter(({ value }) => value !== 'pantry' && value !== activeTab).map(({ value }) => (
+          <div key={value} role="tabpanel" id={panelId(value)} aria-labelledby={tabId(value)} hidden />
+        ))}
+
+        {activeTab !== 'pantry' && (
+        <div role="tabpanel" id={panelId(activeTab)} aria-labelledby={tabId(activeTab)} className="flex flex-col gap-5 sm:gap-6">
 
           {/* Active Tab Search Input & Count Summary */}
-          <div className="flex items-center gap-2.5 w-full md:w-auto md:flex-1 md:justify-end">
+          <div className="flex items-center gap-2.5">
             <div className="relative flex-1 md:max-w-sm min-w-0">
               <Search
                 className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -447,8 +460,6 @@ export default function RecipesPage() {
               </div>
             )}
           </div>
-        </StaggerItem>
-
         {activeTab === 'recipes' ? (
           <>
 
@@ -904,6 +915,9 @@ export default function RecipesPage() {
           </>
         )}
 
+        </div>
+        )}
+
         {/* Recipe Builder Modal (also auto-opens when recipeSeedIngredients is populated) */}
         <RecipeBuilderModal
           isOpen={isRecipeModalOpen || hasSeedIngredients}
@@ -935,6 +949,5 @@ export default function RecipesPage() {
           }}
         />
       </PageStagger>
-    </AppShell>
   );
 }

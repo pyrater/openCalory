@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { AppShell } from '@/components/shell/app-shell';
+
 import { generateId } from '@/lib/db/opencalory-db';
 import { getTodayIsoDate, useLoggerStore } from '@/stores/logger-store';
 import { dedupePantry, MEAL_SLOTS, missingIngredients, type MealSlot, type StoragePlace } from '@/lib/pantry/model';
@@ -12,7 +11,7 @@ const field = 'mt-1 block w-full min-w-0 rounded-xl border border-border bg-back
 const button = 'touch-target rounded-full border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const places: StoragePlace[] = ['pantry', 'fridge', 'freezer'];
 
-export default function PantryPage() {
+export function PantryMealPlan() {
   const [state, setState] = useState<PantryState | null>(null);
   const [text, setText] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -86,8 +85,8 @@ export default function PantryPage() {
   }
 
   const dates = start ? Array.from({ length: 7 }, (_, i) => dateOffset(start, i)) : [];
-  return <AppShell><main className="mx-auto w-full max-w-4xl space-y-5 px-4 pt-6 sm:px-6">
-    <header><Link href="/" className="text-sm text-muted-foreground">← Dashboard</Link><h1 className="mt-2 text-2xl font-bold">Pantry &amp; meal plan</h1><p className="text-sm text-muted-foreground">Plan around what you have. Nothing enters the diary until you confirm it.</p></header>
+  return <div className="space-y-5">
+    <p className="text-sm text-muted-foreground">Plan around what you have. Nothing enters the diary until you confirm it.</p>
     <section aria-label="Inventory" className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <h2 className="text-lg font-bold">Inventory</h2>
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); addIngredients(); }}>
@@ -135,5 +134,5 @@ export default function PantryPage() {
       })}
       <p className="text-xs text-muted-foreground">Inventory and plans are stored in this browser for this profile.</p>
     </section>
-  </main></AppShell>;
+  </div>;
 }

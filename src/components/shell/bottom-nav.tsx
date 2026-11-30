@@ -42,9 +42,9 @@ const NAV_ITEMS_LEFT: NavItem[] = [
 ];
 
 const NAV_ITEMS_RIGHT: NavItem[] = [
-  { label: "Workouts", href: "/workouts", icon: Activity },
+  { label: "Workouts", href: "/workouts/training", icon: Activity },
   { label: "Trends", href: "/trends", icon: TrendingUp },
-  { label: "Recipes", href: "/recipes", icon: UtensilsCrossed },
+  { label: "Meal Prep", href: "/recipes", icon: UtensilsCrossed },
 ];
 
 export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps) {

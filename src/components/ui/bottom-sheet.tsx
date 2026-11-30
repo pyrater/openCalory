@@ -16,6 +16,7 @@ export interface BottomSheetProps {
   dataTestId?: string;
   footer?: React.ReactNode;
   children: React.ReactNode;
+  solid?: boolean;
   /** Ancho máximo en escritorio. */
   size?: "md" | "lg";
 }
@@ -34,6 +35,7 @@ export function BottomSheet({
   footer,
   children,
   size = "md",
+  solid = false,
 }: BottomSheetProps) {
   const isTest = isTestEnvironment();
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -83,7 +85,7 @@ export function BottomSheet({
             transition={SPRING_SHEET}
             className={`w-full ${
               size === "lg" ? "max-w-2xl" : "max-w-lg"
-            } mx-auto surface-elevated-sheet rounded-t-3xl sm:rounded-3xl px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 max-h-[92dvh] flex flex-col`}
+            } mx-auto ${solid ? "border border-border bg-background shadow-xl" : "surface-elevated-sheet"} rounded-t-3xl sm:rounded-3xl px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 max-h-[92dvh] flex flex-col`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-9 h-1 rounded-full bg-border mx-auto mb-3 shrink-0 sm:hidden" aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 import { useId, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Plus } from 'lucide-react';
+import { Plus, Share2 } from 'lucide-react';
 import type { FoodLogEntry } from '@/types/nutrition';
 
 import { MEAL_CATEGORIES, mealCategory } from '@/lib/nutrition/meal-category';
@@ -24,9 +24,10 @@ export function MealCategorySelect({ value, onChange, auto = false }: {
   );
 }
 
-export function MealGroups({ entries, onAdd, renderEntry }: {
+export function MealGroups({ entries, onAdd, onShare, renderEntry }: {
   entries: readonly FoodLogEntry[];
   onAdd?: (meal: string) => void;
+  onShare?: (entries: readonly FoodLogEntry[]) => void;
   renderEntry: (entry: FoodLogEntry, index: number) => ReactNode;
 }) {
   const id = useId();
@@ -50,6 +51,12 @@ export function MealGroups({ entries, onAdd, renderEntry }: {
             <div className="flex min-h-11 items-center gap-3 bg-surface-sub/40 pl-4 pr-2">
               <h3 id={heading} className="flex-1 text-xs font-semibold text-foreground">{meal.label}</h3>
               <span className="text-xs font-semibold tabular-nums text-[var(--macro-calories)]">{Math.round(bucket?.calories ?? 0).toLocaleString()} kcal total</span>
+              {onShare && bucket && (
+                <button type="button" aria-label={`Share ${meal.label}`} title={`Share ${meal.label}`} onClick={() => onShare(bucket.entries)}
+                  className="touch-target grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-sub hover:text-foreground">
+                  <Share2 className="size-4" aria-hidden="true" />
+                </button>
+              )}
               {onAdd && meal.id !== 'log' && (
                 <button type="button" aria-label={`Add food to ${meal.label}`} onClick={() => onAdd(meal.id)}
                   className="touch-target grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-sub hover:text-foreground">

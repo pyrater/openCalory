@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import React, { act } from 'react';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { db } from '@/lib/db/opencalory-db';
 import {
   copyLogsFromDate,
@@ -16,7 +17,16 @@ import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import RecipesPage from '@/app/recipes/page';
 import LogPage from '@/app/log/page';
 import { useLoggerStore } from '@/stores/logger-store';
+import { readPantry, savePantry } from '@/lib/pantry/planner';
 import type { CustomRecipeIngredient } from '@/types/nutrition';
+
+function mealPrepAtCurrentUrl() {
+  return (
+    <SearchParamsContext.Provider value={new URLSearchParams(window.location.search)}>
+      <RecipesPage />
+    </SearchParamsContext.Provider>
+  );
+}
 
 describe('Recipe Builder, Date Copy & Unified Log Views', () => {
   beforeEach(async () => {
@@ -28,6 +38,35 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
       activeSheet: null,
       aiDraft: null,
     });
+  });
+
+  test('Meal Prep switches to the pantry tab and preserves pantry data', () => {
+    const originalUrl = window.location.href;
+    const originalPantry = readPantry();
+    try {
+      window.history.replaceState(null, '', '/recipes');
+      savePantry({ items: [], plan: [], preferences: 'No peanuts' });
+      const { rerender } = render(mealPrepAtCurrentUrl());
+      expect(screen.getByRole('heading', { name: 'Meal Prep' })).toBeInTheDocument();
+      const tabs = within(screen.getByRole('tablist', { name: 'Meal Prep sections' }));
+      expect(tabs.getAllByRole('tab')).toHaveLength(3);
+      expect(tabs.getByRole('tab', { name: 'Recipes' })).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(tabs.getByRole('tab', { name: 'Pantry & Meal Plan' }));
+      expect(window.location.pathname + window.location.search).toBe('/recipes?tab=pantry');
+      rerender(mealPrepAtCurrentUrl());
+
+      const pantry = within(screen.getByRole('tabpanel', { name: 'Pantry & Meal Plan' }));
+      expect(pantry.getByRole('textbox', { name: /diet, preferences/i })).toHaveValue('No peanuts');
+      expect(pantry.getByRole('button', { name: 'Plan 7 days' })).toBeEnabled();
+      expect(screen.queryByRole('textbox', { name: 'Search saved recipes' })).not.toBeInTheDocument();
+      fireEvent.change(pantry.getByRole('textbox', { name: /ingredients \(one per line/i }), { target: { value: 'Brown rice' } });
+      fireEvent.click(pantry.getByRole('button', { name: 'Add ingredients' }));
+      expect(pantry.getByText('Brown rice')).toBeInTheDocument();
+      expect(readPantry().items.map((item) => item.name)).toEqual(['Brown rice']);
+    } finally {
+      savePantry(originalPantry);
+      window.history.replaceState(null, '', originalUrl);
+    }
   });
 
   describe('offsetIsoDate helper', () => {
@@ -730,14 +769,11 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
         },
       ]);
 
-      const { container } = render(React.createElement(RecipesPage));
-
-      // Switch to Custom Foods tab
-      const customFoodsTab = screen.getByRole('tab', {
-        name: /custom foods/i,
-      });
-      fireEvent.click(customFoodsTab);
-      expect(customFoodsTab).toHaveAttribute('aria-selected', 'true');
+      const originalUrl = window.location.href;
+      window.history.replaceState(null, '', '/recipes?tab=custom-foods');
+      const { container } = render(mealPrepAtCurrentUrl());
+      window.history.replaceState(null, '', originalUrl);
+      expect(screen.getByRole('tab', { name: 'Custom Foods' })).toHaveAttribute('aria-selected', 'true');
 
       // Both items appear
       await waitFor(() => {
