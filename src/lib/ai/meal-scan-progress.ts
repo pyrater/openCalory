@@ -7,16 +7,25 @@ export const MEAL_SCAN_IDLE_MS = 45_000;
 
 export type MealScanPhase = 'waiting_for_ai' | 'provider_connected' | 'buffered_response' | 'receiving_output' | 'preparing_review';
 
-interface MealScanResult {
+interface AiProgressResult<T> {
   status: number;
-  data: { items?: Partial<AiDraftItem>[]; code?: string; error?: string };
+  data: T & { code?: string; error?: string };
 }
 
-export async function readMealScanResult(
+export function readMealScanResult(
   response: Response,
   onProgress: (phase: MealScanPhase, chunks?: number) => void,
   onStreamActivity: () => void
-): Promise<MealScanResult> {
+) {
+  return readAiProgressResult<{ items?: Partial<AiDraftItem>[] }>(response, onProgress, onStreamActivity, 'meal scan');
+}
+
+export async function readAiProgressResult<T>(
+  response: Response,
+  onProgress: (phase: MealScanPhase, chunks?: number) => void,
+  onStreamActivity: () => void,
+  operation: string,
+): Promise<AiProgressResult<T>> {
   if (!response.headers?.get('content-type')?.startsWith(MEAL_SCAN_STREAM) || !response.body) {
     return { status: response.status, data: await response.json().catch(() => ({})) ?? {} };
   }
@@ -27,7 +36,7 @@ export async function readMealScanResult(
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) throw new Error('The meal scan connection closed before the result arrived.');
+      if (done) throw new Error(`The ${operation} connection closed before the result arrived.`);
       onStreamActivity();
       pending += decoder.decode(value, { stream: true });
       let end: number;

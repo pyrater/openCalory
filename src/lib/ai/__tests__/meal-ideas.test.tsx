@@ -8,6 +8,7 @@ import {
   parseAiJsonResponse,
 } from '@/lib/ai/schemas';
 import { clearAiRuntimeCaches } from '@/lib/ai/openai-compat';
+import { MEAL_SCAN_STREAM, readAiProgressResult } from '@/lib/ai/meal-scan-progress';
 import { setStaplesCache } from '@/lib/foods/staples-search';
 import { POST as postMealIdeas } from '@/app/api/ai/meal-ideas/route';
 import { AiMealIdeasDrawer } from '@/components/scanner/ai-meal-ideas-drawer';
@@ -139,6 +140,48 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   });
 
   describe('POST /api/ai/meal-ideas', () => {
+    it.each(['first_output', 'idle'] as const)('returns a specific timeout for %s without counting keepalives as AI output', async reason => {
+      process.env.AI_BASE_URL = 'https://ai.example.test/v1';
+      process.env.AI_API_KEY = 'test-key';
+      process.env.AI_MODEL = 'fixture-model';
+      delete process.env.AI_FALLBACK_MODELS;
+      delete process.env.AI_FALLBACK_API_KEYS;
+      vi.useFakeTimers();
+      try {
+        const phases: string[] = [];
+        let providerSignal: AbortSignal | null | undefined;
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+          providerSignal = init.signal;
+          return new Response(new ReadableStream<Uint8Array>({
+            start(controller) {
+              init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
+              if (reason === 'idle') {
+                setTimeout(() => controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')), 50_000);
+              }
+            },
+          }), { headers: { 'Content-Type': 'text/event-stream' } });
+        }));
+        const response = await postMealIdeas(new Request('http://localhost/api/ai/meal-ideas', {
+          method: 'POST', headers: { Accept: MEAL_SCAN_STREAM },
+          body: JSON.stringify({ remaining: { calories: 224, protein: 84.3, carbs: 5.5, fat: 0 } }),
+        }));
+        expect(response.headers.get('content-type')).toBe(MEAL_SCAN_STREAM);
+        const result = readAiProgressResult(response, phase => phases.push(phase), () => {}, 'meal ideas');
+        await vi.advanceTimersByTimeAsync(60_000);
+        if (reason === 'idle') {
+          expect(providerSignal?.aborted).toBe(false);
+          expect(phases).toContain('receiving_output');
+          await vi.advanceTimersByTimeAsync(35_000);
+        } else {
+          expect(phases).not.toContain('receiving_output');
+        }
+        expect(await result).toMatchObject({ status: 504, data: { code: 'meal_ideas_timeout', reason } });
+        expect(providerSignal?.aborted).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('enforces requireSyncAuth (401 when SYNC_ACCESS_KEY is set and request is unauthenticated)', async () => {
       process.env.SYNC_ACCESS_KEY = 'my-secret-passphrase';
       process.env.AI_BASE_URL = 'https://api.openai.com/v1';
@@ -287,6 +330,39 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   });
 
   describe('AiMealIdeasDrawer & HITL Handoff', () => {
+    it('shows real provider progress before displaying meal ideas', async () => {
+      process.env.AI_BASE_URL = 'https://ai.example.test/v1';
+      process.env.AI_API_KEY = 'test-key';
+      process.env.AI_MODEL = 'fixture-model';
+      delete process.env.AI_FALLBACK_MODELS;
+      delete process.env.AI_FALLBACK_API_KEYS;
+      let output!: ReadableStreamDefaultController<Uint8Array>;
+      let connect!: (response: Response) => void;
+      const pendingProvider = new Promise<Response>(resolve => { connect = resolve; });
+      const upstream = new ReadableStream<Uint8Array>({ start(controller) { output = controller; } });
+      vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+        if (url === '/api/ai/meal-ideas') return postMealIdeas(new Request(`http://localhost${url}`, init));
+        expect(url).toBe('https://ai.example.test/v1/chat/completions');
+        return pendingProvider;
+      }));
+      render(<AiMealIdeasDrawer open date="2026-11-20" onClose={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: /generate meal ideas/i }));
+      expect(await screen.findByRole('button', { name: /waiting for ai service/i })).toBeDisabled();
+      connect(new Response(upstream, { headers: { 'Content-Type': 'text/event-stream' } }));
+      expect(await screen.findByRole('button', { name: /waiting for first output/i })).toBeDisabled();
+
+      const enc = new TextEncoder();
+      const send = (content: string) => output.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`));
+      send('{"ideas":');
+      expect(await screen.findByRole('button', { name: /receiving ai response.*1 chunk/i })).toBeDisabled();
+      expect(screen.queryByText('Fixture meal')).not.toBeInTheDocument();
+      send(JSON.stringify([{ title: 'Fixture meal', prepMinutes: 5, summary: 'A quick meal.', items: [{ name: 'Test ingredient', grams: 100, per100g: { calories: 100, protein: 10, carbs: 8, fat: 2, fiber: 1 } }] }]) + '}');
+      output.enqueue(enc.encode('data: [DONE]\n\n'));
+      output.close();
+      expect(await screen.findByText('Fixture meal')).toBeVisible();
+      expect(screen.getByRole('button', { name: /generate meal ideas/i })).toBeEnabled();
+    });
+
     it('returns structured meal ideas fitting remaining macros and hands selected idea to HITL review without auto-logging', async () => {
       // Seed goals with weekly cycling for Friday 2026-11-20
       await db.userGoals.put({

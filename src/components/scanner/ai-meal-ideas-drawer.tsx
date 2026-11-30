@@ -1,7 +1,8 @@
 "use client";
 
 import { profileFetch } from '@/lib/auth/profile-client';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { MEAL_SCAN_STREAM, MEAL_SCAN_TEXT_START_MS, readAiProgressResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Sparkles,
@@ -28,6 +29,14 @@ const PREFERENCE_SUGGESTION_CHIPS = [
   'Quick no-cook / minimal prep',
   'High volume & fiber, low fat',
 ] as const;
+
+const IDEA_PROGRESS_LABELS: Record<MealScanPhase, string> = {
+  waiting_for_ai: 'Waiting for AI service…',
+  provider_connected: 'AI connected · waiting for first output…',
+  buffered_response: 'AI connected · waiting for the full reply…',
+  receiving_output: 'Receiving AI response…',
+  preparing_review: 'Preparing meal ideas…',
+};
 
 export interface AiMealIdeasDrawerProps {
   open: boolean;
@@ -73,7 +82,11 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
   const [preferencePrompt, setPreferencePrompt] = useState('');
   const [ideas, setIdeas] = useState<AiMealIdea[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationProgress, setGenerationProgress] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => activeRequest.current?.abort(), [open, effectiveDate]);
 
   const fallbackGoals: UserGoals = useMemo(
     () => ({
@@ -122,10 +135,19 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
 
   const handleGenerateIdeas = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (isGenerating) return;
-
+    if (activeRequest.current) return;
+    const request = new AbortController();
+    const deadline = new AbortController();
+    activeRequest.current = request;
+    const signal = AbortSignal.any([request.signal, deadline.signal]);
+    let connectionTimer: ReturnType<typeof setTimeout> | undefined;
+    const watchConnection = () => {
+      clearTimeout(connectionTimer);
+      connectionTimer = setTimeout(() => deadline.abort(), MEAL_SCAN_TEXT_START_MS + 15_000);
+    };
     triggerHaptic(8);
     setIsGenerating(true);
+    setGenerationProgress(IDEA_PROGRESS_LABELS.waiting_for_ai);
     setErrorMsg(null);
 
     try {
@@ -151,18 +173,27 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         fiber: summaryToUse.fiber.remaining,
       };
 
+      signal.throwIfAborted();
+      watchConnection();
       const res = await profileFetch('/api/ai/meal-ideas', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: MEAL_SCAN_STREAM },
+        signal,
         body: JSON.stringify({
           remaining: remainingPayload,
           preferencePrompt: preferencePrompt.trim() || undefined,
         }),
       });
 
-      const data = await res.json().catch(() => ({}));
+      const { status, data } = await readAiProgressResult<{ ideas?: AiMealIdea[] }>(res, (phase, chunks) => {
+        if (signal.aborted) return;
+        const label = IDEA_PROGRESS_LABELS[phase];
+        setGenerationProgress(phase === 'receiving_output' && chunks
+          ? `${label} ${chunks} ${chunks === 1 ? 'chunk' : 'chunks'}` : label);
+      }, watchConnection, 'meal ideas');
+      signal.throwIfAborted();
 
-      if (res.status === 401) {
+      if (status === 401) {
         useLoggerStore.getState().setSyncAuthLocked(true);
         throw new Error(
           data.error ||
@@ -170,9 +201,10 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         );
       }
 
-      if (!res.ok) {
+      if (status < 200 || status >= 300) {
+        if (status === 504 && !data.error) throw new Error('The connection timed out before meal ideas arrived. Please try again.');
         throw new Error(
-          data.error || `Failed to generate meal ideas (status ${res.status})`
+          data.error || `Failed to generate meal ideas (status ${status})`
         );
       }
 
@@ -180,12 +212,15 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         throw new Error('No meal ideas returned. Please try again.');
       }
 
-      setIdeas(data.ideas as AiMealIdea[]);
+      setIdeas(data.ideas);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Failed to generate meal ideas';
+      if (request.signal.aborted) return;
+      const msg = deadline.signal.aborted ? 'The connection stopped responding before meal ideas arrived. Please try again.'
+        : err instanceof Error ? err.message : 'Failed to generate meal ideas';
       setErrorMsg(msg);
     } finally {
+      clearTimeout(connectionTimer);
+      activeRequest.current = null;
       setIsGenerating(false);
     }
   };
@@ -392,7 +427,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
               {isGenerating ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Generating meal ideas...</span>
+                  <span>{generationProgress}</span>
                 </>
               ) : (
                 <>
@@ -401,6 +436,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
                 </>
               )}
             </button>
+            <span role="status" className="sr-only">{isGenerating ? generationProgress : ''}</span>
           </form>
 
           {/* 401 Inline Unlock Card */}

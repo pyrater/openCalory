@@ -5,7 +5,8 @@ import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas'
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
-import { MEAL_SCAN_STREAM, MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_PHOTO_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_PHOTO_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { withAiProgressStream } from '@/lib/ai/progress-response';
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
@@ -170,47 +171,4 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
   }
 }
 
-const runScan = observeApi('ai_meal_scan', postHandler, true);
-
-export async function POST(request: Request): Promise<Response> {
-  if (request.headers.get('accept') !== MEAL_SCAN_STREAM) return runScan(request);
-
-  const cancel = new AbortController();
-  const encoder = new TextEncoder();
-  // Keep validation/auth errors as normal HTTP responses. Once the stream
-  // starts, the terminal event carries the status, while diagnostics retain it.
-  return new Promise<Response>((resolve, reject) => {
-    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
-    const send = (event: object) => {
-      if (cancel.signal.aborted) return;
-      controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-    };
-    void runScan(request, (phase, chunks) => {
-      if (!controller) {
-        const stream = new ReadableStream<Uint8Array>({
-          start(writer) { controller = writer; },
-          cancel() { clearInterval(heartbeat); cancel.abort(); },
-        });
-        // Keep the client connection open without counting transport traffic as AI output.
-        heartbeat = setInterval(() => {
-          if ((controller?.desiredSize ?? 0) > 0) send({ heartbeat: true });
-        }, 15_000);
-        resolve(new Response(stream, { headers: {
-          ...NO_STORE_HEADERS,
-          'Content-Type': MEAL_SCAN_STREAM,
-          'X-Accel-Buffering': 'no',
-        } }));
-      }
-      send({ phase, chunks });
-    }, cancel.signal).then(async response => {
-      if (!controller) return resolve(response);
-      if (cancel.signal.aborted) return;
-      send({ status: response.status, data: await response.json() });
-      if (!cancel.signal.aborted) controller.close();
-    }).catch(error => {
-      if (!controller) reject(error);
-      else if (!cancel.signal.aborted) controller.error(error);
-    }).finally(() => clearInterval(heartbeat));
-  });
-}
+export const POST = withAiProgressStream(observeApi('ai_meal_scan', postHandler, true));
