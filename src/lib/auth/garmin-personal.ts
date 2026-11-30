@@ -136,6 +136,16 @@ async function exchangeToken(key: string, diagnostics: GarminSyncStage) {
   return token.data;
 }
 
+function timestampShape(value: unknown): NonNullable<GarminSyncStage['timestampShape']> {
+  if (value === undefined) return 'missing';
+  if (value === null) return 'null';
+  if (typeof value === 'number') return 'number';
+  if (typeof value !== 'string') return 'other_type';
+  if (/^\d+$/.test(value)) return 'digit_string';
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return 'other_string';
+  return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? 'datetime_with_zone' : 'datetime_without_zone';
+}
+
 async function fetchWeightPage(token: string, start: string, end: string, diagnostics: GarminSyncStage) {
   const response = await garminRequest(`/weight-service/weight/range/${start}/${end}?includeAll=true`, 'GET', `Bearer ${token}`, diagnostics);
   diagnostics.stage = 'weight_decode';
@@ -148,22 +158,28 @@ async function fetchWeightPage(token: string, start: string, end: string, diagno
     diagnostics.transportCode = garminTransportCode(error);
     return decodeError('body_read_failed');
   });
-  const invalid = (issue: z.core.$ZodIssue | undefined) => {
+  const invalid = (issue: z.core.$ZodIssue | undefined, input: unknown) => {
     const field = issue?.path.at(-1);
     if (field === 'calendarDate') return decodeError('calendar_date');
-    if (field === 'timestampGMT') return decodeError('timestamp');
+    if (field === 'timestampGMT') {
+      const value = issue?.path.reduce<unknown>((parent, key) =>
+        parent !== null && typeof parent === 'object' && Object.hasOwn(parent, key)
+          ? (parent as Record<PropertyKey, unknown>)[key] : undefined, input);
+      diagnostics.timestampShape = timestampShape(value);
+      return decodeError('timestamp');
+    }
     if (field === 'weight') return decodeError(issue?.code === 'too_big' ? 'weight_above_kg_range' : 'weight_invalid');
     return decodeError(field === 'dailyWeightSummaries' || !issue?.path.length ? 'range_shape' : 'invalid_row');
   };
   const parsed = rangeSchema.safeParse(payload);
-  if (!parsed.success) return invalid(parsed.error.issues[0]);
+  if (!parsed.success) return invalid(parsed.error.issues[0], payload);
   const rows: Reading[] = [];
   for (const summary of parsed.data.dailyWeightSummaries) {
     if (summary.summaryDate < start || summary.summaryDate > end) return decodeError('range_shape');
     let weights = summary.allWeightMetrics ?? [];
     if (!weights.length && summary.numOfWeightEntries === 1) {
       const latest = weightSchema.safeParse(summary.latestWeight);
-      if (!latest.success) return invalid(latest.error.issues[0]);
+      if (!latest.success) return invalid(latest.error.issues[0], summary.latestWeight);
       weights = [latest.data];
     }
     if ((summary.numOfWeightEntries !== undefined && weights.length !== summary.numOfWeightEntries)

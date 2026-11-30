@@ -183,14 +183,15 @@ it.each([
   ['not_json', 'private non-JSON body'],
   ['range_shape', '{"privateField":"private provider data"}'],
   ['calendar_date', JSON.stringify(fixtureRange({ ...fixtureWeight, calendarDate: 'private date' }))],
-  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' }))],
-  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-06-30T21:00:00' }))],
-  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-02-30T21:00:00Z' }))],
-  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: null, date: fixtureWeight.timestampGMT }))],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' })), 'other_string'],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-06-30T21:00:00' })), 'datetime_without_zone'],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-02-30T21:00:00Z' })), 'datetime_with_zone'],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: null, date: fixtureWeight.timestampGMT })), 'null'],
+  ['timestamp', JSON.stringify({ dailyWeightSummaries: [{ summaryDate: '2026-06-30', numOfWeightEntries: 1, latestWeight: { calendarDate: '2026-06-30', weight: 81 } }] }), 'missing'],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 750.123 }))],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 500_001.123 }))],
   ['weight_invalid', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 'private weight' }))],
-])('classifies a 200 Garmin decode failure as %s without logging values or importing', async (decodeReason, body) => {
+])('classifies a 200 Garmin decode failure as %s without logging values or importing', async (decodeReason, body, timestampShape?: string) => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
   vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
   vi.stubEnv('OPENCALORY_LOG_FILE', path.join(directory, 'log.txt'));
@@ -210,11 +211,11 @@ it.each([
   flushDiagnostics();
   const text = fs.readFileSync(path.join(directory, 'log.txt'), 'utf8');
   expect(text.trim().split('\n').map(line => JSON.parse(line))).toContainEqual(expect.objectContaining({
-    stage: 'weight_decode', upstreamStatus: 200, decodeReason,
+    stage: 'weight_decode', upstreamStatus: 200, decodeReason, ...(timestampShape && { timestampShape }),
   }));
   const terminal = live.mock.calls.flat().join('\n');
   expect(terminal).toContain(`"decodeReason":"${decodeReason}"`);
-  for (const value of ['private', '750.123', '500001.123', '81350.125', '1782882000000', '2026-06-30']) {
+  for (const value of ['private', '750.123', '500001.123', '81350.125', '1782882000000', '2026-06-30', '2026-02-30']) {
     expect(text).not.toContain(value);
     expect(terminal).not.toContain(value);
   }
