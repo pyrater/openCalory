@@ -15,6 +15,7 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 | **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
 | **Apple Health for households** | The upstream iOS Shortcut integration now supports a separate, revocable Shortcut key for each profile. The key is not a login credential. |
 | **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
+| **Live AI progress** | Meal scans and Meal Ideas show when the app is waiting for the AI and count real response chunks when the provider streams. Timeout messages distinguish no initial output from a reply that stalled. |
 | **Docker images and diagnostics** | GitHub Actions smoke-tests the Docker image before publishing it to `ghcr.io/pyrater/opencalory`, tagged by commit and as `main`. The container also writes structured diagnostics for AI, Garmin and selected server requests to Docker logs and a rotating file. See [server diagnostics](docs/server-diagnostics.md). |
 | **Bug fixes** | Fixed offline food catalog worker startup, incorrect weight handling in the goals calculator, garbled UI punctuation, and sign-in behind a configured HTTPS reverse proxy. Garmin imports also handle weigh-ins that have a local date but no GMT timestamp. |
 
@@ -71,7 +72,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 - **Optional AI Vision & Meal Assistant (Human-in-the-Loop):**
   - **AI Meal Photo Scan:** Snap or upload a meal photo to break it into estimated ingredients, adjust gram weights, or swap items against verified food entries before logging.
   - **Nutrition Label OCR:** Scan nutrition facts panels to auto-populate custom food entries.
-  - **AI Meal Ideas:** Generate meal ideas tailored to your remaining daily macros and hand them directly into the HITL review sheet.
+  - **AI Meal Ideas:** From the dashboard, generate meals that fit your remaining daily macros. Watch the progress on the Generate Meal Ideas button, then choose **Review & Log** to check the ingredients before adding anything to your diary.
   - **Multi-Provider Failover:** Works with any OpenAI-compatible API (OpenRouter, OpenAI, Gemini OpenAI-compat, Ollama, etc.) with optional fallback keys and models.
 - **Trends & Adaptive TDEE:** Weight trend smoothing, intake trends, weekly calorie bank, estimated adaptive TDEE, and weekly target check-ins.
 - **Optional Cross-Device Sync & Auth Gate:** Hybrid IndexedDB + SQLite/Turso sync with tombstone deletion tracking and an optional passphrase lock (`SYNC_ACCESS_KEY`).
@@ -274,6 +275,8 @@ openCalory works with any OpenAI-compatible `/chat/completions` endpoint that su
 - **OpenAI:** `AI_BASE_URL=https://api.openai.com/v1`, `AI_MODEL=gpt-4o-mini`
 - **Google Gemini (OpenAI compatibility endpoint):** `AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `AI_MODEL=gemini-2.5-flash`
 - **Local Ollama / vLLM:** `AI_BASE_URL=http://localhost:11434/v1`, `AI_API_KEY=ollama`, `AI_MODEL=llama3.2-vision`
+
+Meal scans and Meal Ideas can also use providers that return a complete reply instead of streaming. In that case, the app shows **Waiting for the full reply** rather than a chunk count.
 
 ### Garmin Index Scale Sync
 
