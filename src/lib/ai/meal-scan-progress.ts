@@ -1,7 +1,10 @@
 import type { AiDraftItem } from '@/stores/logger-store';
 
 export const MEAL_SCAN_STREAM = 'application/x-ndjson';
-export const MEAL_SCAN_TIMEOUT_MS = 60_000;
+export const MEAL_SCAN_TEXT_START_MS = 60_000;
+export const MEAL_SCAN_PHOTO_START_MS = 120_000;
+export const MEAL_SCAN_IDLE_MS = 45_000;
+
 export type MealScanPhase = 'waiting_for_ai' | 'provider_connected' | 'buffered_response' | 'receiving_output' | 'preparing_review';
 
 interface MealScanResult {
@@ -11,7 +14,8 @@ interface MealScanResult {
 
 export async function readMealScanResult(
   response: Response,
-  onProgress: (phase: MealScanPhase, chunks?: number) => void
+  onProgress: (phase: MealScanPhase, chunks?: number) => void,
+  onStreamActivity: () => void
 ): Promise<MealScanResult> {
   if (!response.headers?.get('content-type')?.startsWith(MEAL_SCAN_STREAM) || !response.body) {
     return { status: response.status, data: await response.json().catch(() => ({})) ?? {} };
@@ -24,6 +28,7 @@ export async function readMealScanResult(
     while (true) {
       const { done, value } = await reader.read();
       if (done) throw new Error('The meal scan connection closed before the result arrived.');
+      onStreamActivity();
       pending += decoder.decode(value, { stream: true });
       let end: number;
       while ((end = pending.indexOf('\n')) >= 0) {

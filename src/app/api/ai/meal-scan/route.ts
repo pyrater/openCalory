@@ -5,9 +5,7 @@ import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas'
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
-import { MEAL_SCAN_STREAM, MEAL_SCAN_TIMEOUT_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
-
-export const maxDuration = 70;
+import { MEAL_SCAN_STREAM, MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_PHOTO_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
@@ -81,9 +79,10 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     .filter(Boolean)
     .join('\n');
 
-  // Bound the whole provider call, including retries and model failover.
-  const deadline = AbortSignal.timeout(MEAL_SCAN_TIMEOUT_MS);
-  const signal = AbortSignal.any([request.signal, deadline, ...(streamSignal ? [streamSignal] : [])]);
+  const startMs = trimmedImage ? MEAL_SCAN_PHOTO_START_MS : MEAL_SCAN_TEXT_START_MS;
+  const deadline = new AbortController();
+  let activityTimer = setTimeout(() => deadline.abort('first_output'), startMs);
+  const signal = AbortSignal.any([request.signal, deadline.signal, ...(streamSignal ? [streamSignal] : [])]);
   const progressState: { phase: MealScanPhase } = { phase: 'waiting_for_ai' };
   let lastUpdate = -Infinity;
   const report = (next: MealScanPhase, chunks?: number) => {
@@ -114,15 +113,20 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       {
         temperature: 0,
         maxTokens: 3200,
-        timeoutMs: MEAL_SCAN_TIMEOUT_MS,
+        timeoutMs: null,
         signal,
         onOutput: progress ? event => {
           if (event.kind === 'headers') {
             lastUpdate = -Infinity;
             report(event.streaming ? 'provider_connected' : 'buffered_response');
-          } else if (performance.now() - lastUpdate >= 500) {
-            lastUpdate = performance.now();
-            report('receiving_output', event.chunks);
+          } else {
+            // Rearm on every content delta, even when UI updates are throttled.
+            clearTimeout(activityTimer);
+            activityTimer = setTimeout(() => deadline.abort('idle'), MEAL_SCAN_IDLE_MS);
+            if (performance.now() - lastUpdate >= 500) {
+              lastUpdate = performance.now();
+              report('receiving_output', event.chunks);
+            }
           }
         } : undefined,
         // Do not share a provider request tied to another scan's cancellation.
@@ -130,23 +134,23 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       }
     );
 
+    clearTimeout(activityTimer);
+    signal.throwIfAborted();
     report('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealScanResponseSchema);
     const enrichedItems = await enrichMealItemsWithStaples(parsed.items);
+    signal.throwIfAborted();
     return NextResponse.json({ items: enrichedItems }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
-    if (deadline.aborted && !request.signal.aborted) {
+    if (deadline.signal.aborted && !request.signal.aborted && !streamSignal?.aborted) {
       const { phase } = progressState;
-      logDiagnostic('ai_provider', { phase: 'model_output', stage: `${trimmedImage ? 'photo' : 'text'}_${phase}`, outcome: 'timeout' }, true);
-      const error = phase === 'receiving_output'
-        ? 'The AI started replying but did not finish within 60 seconds.'
-        : phase === 'provider_connected' || phase === 'buffered_response'
-          ? 'The AI service connected but sent no usable meal response within 60 seconds.'
-          : trimmedImage
-            ? 'No reply to the photo within 60 seconds. The model may be slow, or the endpoint may not accept images. Check your AI settings or log the meal manually.'
-            : 'No reply from the AI service within 60 seconds.';
+      const reason = deadline.signal.reason;
+      logDiagnostic('ai_provider', { phase: 'model_output', stage: `${trimmedImage ? 'photo' : 'text'}_${phase}_${reason}`, outcome: 'timeout' }, true);
+      const error = reason === 'idle'
+        ? `The AI started replying but sent no new output for ${MEAL_SCAN_IDLE_MS / 1000} seconds.`
+        : `The AI sent no usable ${trimmedImage ? 'photo' : 'meal'} response within ${startMs / 1000} seconds.`;
       return NextResponse.json(
-        { code: 'meal_scan_timeout', error },
+        { code: 'meal_scan_timeout', reason, error },
         { status: 504, headers: NO_STORE_HEADERS }
       );
     }
@@ -161,6 +165,8 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       { error: message },
       { status: 422, headers: NO_STORE_HEADERS }
     );
+  } finally {
+    clearTimeout(activityTimer);
   }
 }
 
@@ -175,6 +181,7 @@ export async function POST(request: Request): Promise<Response> {
   // starts, the terminal event carries the status, while diagnostics retain it.
   return new Promise<Response>((resolve, reject) => {
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
     const send = (event: object) => {
       if (cancel.signal.aborted) return;
       controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
@@ -183,8 +190,12 @@ export async function POST(request: Request): Promise<Response> {
       if (!controller) {
         const stream = new ReadableStream<Uint8Array>({
           start(writer) { controller = writer; },
-          cancel() { cancel.abort(); },
+          cancel() { clearInterval(heartbeat); cancel.abort(); },
         });
+        // Keep the client connection open without counting transport traffic as AI output.
+        heartbeat = setInterval(() => {
+          if ((controller?.desiredSize ?? 0) > 0) send({ heartbeat: true });
+        }, 15_000);
         resolve(new Response(stream, { headers: {
           ...NO_STORE_HEADERS,
           'Content-Type': MEAL_SCAN_STREAM,
@@ -200,6 +211,6 @@ export async function POST(request: Request): Promise<Response> {
     }).catch(error => {
       if (!controller) reject(error);
       else if (!cancel.signal.aborted) controller.error(error);
-    });
+    }).finally(() => clearInterval(heartbeat));
   });
 }

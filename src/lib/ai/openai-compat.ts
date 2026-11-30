@@ -185,7 +185,8 @@ export function getServerAiConfig(): ServerAiConfig {
 }
 
 export interface CallVisionOptions {
-  timeoutMs?: number;
+  /** Null lets the caller's abort signal own the deadline. */
+  timeoutMs?: number | null;
   pingTimeoutMs?: number;
   skipPing?: boolean;
   responseFormat?: boolean;
@@ -496,7 +497,9 @@ async function executeCandidateCompletion(
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-      signal: buildAbortSignal(timeoutMs, options?.signal),
+      signal: options?.timeoutMs === null && options.signal
+        ? options.signal
+        : buildAbortSignal(timeoutMs, options?.signal),
     }, 'completion', options?.signal);
   };
 

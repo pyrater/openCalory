@@ -28,7 +28,7 @@ export async function readCompletionStream(
         const delta = choice?.delta?.content;
         if (typeof delta === 'string' && delta.length > 0) {
           content += delta;
-          onChunk(++chunks);
+          if (delta.trim()) onChunk(++chunks);
         }
         if (choice?.finish_reason != null) finished = true;
       }

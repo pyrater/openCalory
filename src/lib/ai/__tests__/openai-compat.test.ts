@@ -838,6 +838,82 @@ describe('Task 9: Route Handlers', () => {
   });
 
   describe('POST /api/ai/meal-scan', () => {
+    it.each(['complete', 'idle', 'first-output', 'long-active', 'cancel'])(
+      'uses progress-aware photo deadlines: %s', async scenario => {
+        vi.useFakeTimers();
+        // Node's native AbortSignal.timeout does not use Vitest's fake timers.
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+          return controller.signal;
+        });
+        vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
+        vi.stubEnv('AI_API_KEY', 'fixture-key');
+        vi.stubEnv('AI_MODEL', 'fixture-model');
+        let upstreamSignal: AbortSignal | null | undefined;
+        let writer!: ReadableStreamDefaultController<Uint8Array>;
+        const encoder = new TextEncoder();
+        const send = (content: string) => writer.enqueue(encoder.encode(
+          `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`
+        ));
+        vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+          upstreamSignal = init.signal;
+          return new Response(new ReadableStream({ start(controller) {
+            writer = controller;
+            init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
+          } }), { headers: { 'Content-Type': 'text/event-stream' } });
+        }));
+        try {
+          const response = await postMealScan(new Request('http://localhost/api/ai/meal-scan', {
+            method: 'POST', headers: { Accept: 'application/x-ndjson' },
+            body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,fixture' }),
+          }));
+          if (scenario === 'cancel') {
+            await response.body!.cancel();
+            expect(upstreamSignal?.aborted).toBe(true);
+            return;
+          }
+          const result = response.text().then(text => text.trim().split('\n').map(line => JSON.parse(line)));
+          await vi.advanceTimersByTimeAsync(scenario === 'complete' ? 90_000 : 30_000);
+          expect(upstreamSignal?.aborted).toBe(false);
+          if (scenario === 'first-output') {
+            send('  ');
+            await vi.advanceTimersByTimeAsync(90_000);
+            expect((await result).at(-1)).toMatchObject({ status: 504, data: { reason: 'first_output' } });
+            return;
+          }
+          send('{"items":[{"name":"Pizza slice');
+          await vi.advanceTimersByTimeAsync(40_000);
+          if (scenario === 'long-active') {
+            for (let i = 0; i < 7; i++) {
+              expect(upstreamSignal?.aborted).toBe(false);
+              send(' x');
+              await vi.advanceTimersByTimeAsync(40_000);
+            }
+            expect(upstreamSignal?.aborted).toBe(false);
+          }
+          if (scenario === 'complete' || scenario === 'long-active') {
+            send('","grams":95,"per100g":{"calories":265,"protein":11,"carbs":32,"fat":10,"fiber":2}}]}');
+            writer.enqueue(encoder.encode('data: [DONE]\n\n'));
+            writer.close();
+          } else {
+            send('  '); // Whitespace isn't progress and must not reset the idle timer.
+            await vi.advanceTimersByTimeAsync(5_000);
+          }
+          const events = await result;
+          expect(events).toContainEqual({ heartbeat: true });
+          expect(events).toContainEqual({ phase: 'receiving_output', chunks: 1 });
+          expect(events.at(-1)).toMatchObject(scenario === 'idle'
+            ? { status: 504, data: { code: 'meal_scan_timeout', reason: 'idle' } }
+            : { status: 200, data: { items: [{ name: expect.stringMatching(/^Pizza slice/) }] } });
+        } finally {
+          timeout.mockRestore();
+          vi.useRealTimers();
+          vi.unstubAllEnvs();
+        }
+      }
+    );
+
     it('shows live output from a vision provider before the photo result finishes', async () => {
       vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
       vi.stubEnv('AI_API_KEY', 'fixture-key');

@@ -1,7 +1,7 @@
 "use client";
 
 import { profileFetch } from '@/lib/auth/profile-client';
-import { MEAL_SCAN_STREAM, MEAL_SCAN_TIMEOUT_MS, readMealScanResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { MEAL_SCAN_STREAM, MEAL_SCAN_PHOTO_START_MS, readMealScanResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Camera,
@@ -56,8 +56,9 @@ const MEAL_SCAN_MAX_DIMENSION = 640;
 const MEAL_SCAN_JPEG_QUALITY = 0.72;
 const CLIENT_SCAN_CACHE_LIMIT = 16;
 const MAX_SCAN_RETRY_ATTEMPTS = 2;
-// Leave room for transport after the provider's full minute.
-const CLIENT_SCAN_TIMEOUT_MS = MEAL_SCAN_TIMEOUT_MS + 5_000;
+// The server owns the AI timer; the browser only detects a dead connection.
+const CLIENT_SCAN_CONNECT_MS = MEAL_SCAN_PHOTO_START_MS + 30_000;
+const CLIENT_SCAN_SILENCE_MS = 45_000;
 const CLIENT_RETRY_BASE_DELAY_MS = 1500;
 const CLIENT_RETRY_MAX_DELAY_MS = 8000;
 const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503, 504]);
@@ -332,7 +333,11 @@ export function AiMealScannerSheet({
 
       const deadline = new AbortController();
       const signal = AbortSignal.any([controller.signal, deadline.signal]);
-      const timeoutId = setTimeout(() => deadline.abort(), CLIENT_SCAN_TIMEOUT_MS);
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const watchConnection = (ms: number) => {
+        clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => deadline.abort(), ms);
+      };
       const sending = trimmedImg ? 'Uploading photo…' : 'Sending meal description…';
       const report = (phase: MealScanPhase, chunks?: number) => {
         if (signal.aborted) return;
@@ -362,6 +367,7 @@ export function AiMealScannerSheet({
         let attempt = 0;
         while (true) {
           signal.throwIfAborted();
+          watchConnection(CLIENT_SCAN_CONNECT_MS);
           setScanProgress(sending);
           let res: Response;
           let result: Awaited<ReturnType<typeof readMealScanResult>>;
@@ -372,7 +378,7 @@ export function AiMealScannerSheet({
               body: JSON.stringify(requestBody),
               signal,
             });
-            result = await readMealScanResult(res, report);
+            result = await readMealScanResult(res, report, () => watchConnection(CLIENT_SCAN_SILENCE_MS));
             signal.throwIfAborted();
           } catch (err: unknown) {
             signal.throwIfAborted();
@@ -447,7 +453,7 @@ export function AiMealScannerSheet({
         }
       } catch (error) {
         if (deadline.signal.aborted && !controller.signal.aborted) {
-          throw new Error('AI meal scan timed out. Try again or log the meal manually.');
+          throw new Error('The scan connection did not return a result. Try again or log the meal manually.');
         }
         throw error;
       } finally {
