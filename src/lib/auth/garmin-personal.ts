@@ -22,8 +22,19 @@ const gramsPerKg = 1000;
 // same endpoint's number from grams. Accept only non-overlapping wire bands.
 const garminWeightKg = z.number().transform(value => value >= gramsPerKg ? value / gramsPerKg : value)
   .pipe(z.number().min(1).max(500));
+const zonedTimestamp = z.iso.datetime({ offset: true });
+const maxTimestampMs = 1e14;
+// Normalize explicit encodings to the same millisecond ID used by existing imports.
+// Do not substitute Garmin's user-local `date` for a missing GMT timestamp.
+const garminTimestamp = z.preprocess(value => {
+  if (typeof value === 'string') {
+    if (/^[0-9]{1,15}$/.test(value)) value = Number(value);
+    else if (zonedTimestamp.safeParse(value).success) value = Date.parse(value);
+  }
+  return typeof value === 'number' && value > 0 && value <= maxTimestampMs ? Math.trunc(value) : value;
+}, z.number().int().positive().max(maxTimestampMs));
 const weightSchema = z.object({
-  calendarDate: z.iso.date(), timestampGMT: z.number().int().positive().max(1e14), weight: garminWeightKg,
+  calendarDate: z.iso.date(), timestampGMT: garminTimestamp, weight: garminWeightKg,
 });
 const rangeSchema = z.object({
   dailyWeightSummaries: z.array(z.object({

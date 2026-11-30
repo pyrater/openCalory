@@ -150,11 +150,43 @@ it('logs manual and scheduled sync failures without recording credentials or pro
   expect(JSON.stringify(warn.mock.calls)).not.toContain(directory);
 });
 
+it.each(['1782882000000', '2026-07-01T05:00:00.000Z', '2026-07-01T01:00:00-04:00', 1782882000000.125])(
+  'imports equivalent GMT timestamp encodings under the original reading ID (%s)', async (timestampGMT) => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'opencalory-personal-'));
+    vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'db.sqlite')}`);
+    vi.stubEnv('PROFILE_MASTER_KEY', 'fixture-master');
+    vi.stubEnv('OPENCALORY_PUBLIC_ORIGIN', '');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:00:00Z'));
+    getProfiles();
+    const headers = { Origin: 'http://localhost', [PROFILE_HEADER]: 'owner', Cookie: `${SYNC_SESSION_COOKIE}=${createSession('owner')}` };
+    const patch = (body: object) => PATCH(new Request('http://localhost/api/weight/garmin/personal', {
+      method: 'PATCH', headers, body: JSON.stringify(body),
+    }));
+    let wireTimestamp: string | number = timestampGMT;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/token')
+      ? new Response('fixture.private.signature') : Response.json(fixtureRange({ ...fixtureWeight, timestampGMT: wireTimestamp }))));
+    expect((await patch({ action: 'save', key: 'fixture-private-garmin-key' })).status).toBe(200);
+    const imported = await patch({ action: 'sync' });
+    expect(imported.status).toBe(200);
+    expect(await imported.json()).toMatchObject({ imported: 1 });
+    clock.mockReturnValue(Date.now() + 60_001);
+    wireTimestamp = fixtureWeight.timestampGMT;
+    expect(await (await patch({ action: 'sync' })).json()).toMatchObject({ imported: 0 });
+    const snapshot = await read(new Request('http://localhost/api/db/sync', { headers }));
+    expect((await snapshot.json()).tables.weightLogs).toMatchObject([
+      { id: 'garmin:01782882000000', date: '2026-06-30', recordedAt: '2026-07-01T05:00:00.000Z', source: 'garmin' },
+    ]);
+  },
+);
+
 it.each([
   ['not_json', 'private non-JSON body'],
   ['range_shape', '{"privateField":"private provider data"}'],
   ['calendar_date', JSON.stringify(fixtureRange({ ...fixtureWeight, calendarDate: 'private date' }))],
   ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' }))],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-06-30T21:00:00' }))],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-02-30T21:00:00Z' }))],
+  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: null, date: fixtureWeight.timestampGMT }))],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 750.123 }))],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 500_001.123 }))],
   ['weight_invalid', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 'private weight' }))],
@@ -218,6 +250,9 @@ it('backfills sparse history, then catches up from its checkpoint without import
     const url = new URL(raw);
     const [start, end] = url.pathname.split('/').slice(-2);
     expect(url.search).toBe('?includeAll=true');
+    // A long backfill can span many pages, but Garmin limits each request to a year.
+    expect(Date.parse(end) - Date.parse(start)).toBeGreaterThanOrEqual(0);
+    expect(Date.parse(end) - Date.parse(start)).toBeLessThanOrEqual(364 * 86_400_000);
     windows.push([start, end]);
     if (end === failPage) return new Response('', { status: 503 });
     const dates = [...new Set(readings.filter(row => row.calendarDate >= start && row.calendarDate <= end).map(row => row.calendarDate))];
