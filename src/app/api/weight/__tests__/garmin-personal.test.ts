@@ -186,7 +186,7 @@ it.each([
   ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: 'private timestamp' })), 'other_string'],
   ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-06-30T21:00:00' })), 'datetime_without_zone'],
   ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: '2026-02-30T21:00:00Z' })), 'datetime_with_zone'],
-  ['timestamp', JSON.stringify(fixtureRange({ ...fixtureWeight, timestampGMT: null, date: fixtureWeight.timestampGMT })), 'null'],
+
   ['timestamp', JSON.stringify({ dailyWeightSummaries: [{ summaryDate: '2026-06-30', numOfWeightEntries: 1, latestWeight: { calendarDate: '2026-06-30', weight: 81 } }] }), 'missing'],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 750.123 }))],
   ['weight_above_kg_range', JSON.stringify(fixtureRange({ ...fixtureWeight, weight: 500_001.123 }))],
@@ -238,12 +238,12 @@ it('backfills sparse history, then catches up from its checkpoint without import
   const makeReading = (date: string, hour: number, weight: number) => ({
     calendarDate: date, timestampGMT: Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`), weight,
   });
-  const old = makeReading('2023-05-01', 1, 85_000);
+  const old = { ...makeReading('2023-05-01', 1, 85_000), timestampGMT: null, samplePk: 12345 };
   const recent = makeReading('2026-06-30', 1, 82_000);
-  const sameDay = makeReading('2026-06-30', 2, 81.5);
+  const sameDay = { ...makeReading('2026-06-30', 2, 81.5), timestampGMT: null };
   const late = makeReading('2026-06-29', 1, 83_000);
   const newReading = makeReading('2027-08-02', 1, 80_000);
-  const readings = [old, recent, sameDay];
+  const readings = [old, recent, sameDay, { ...sameDay }];
   const windows: string[][] = [];
   let failPage = '';
   vi.stubGlobal('fetch', vi.fn(async (raw: string) => {
@@ -278,9 +278,16 @@ it('backfills sparse history, then catches up from its checkpoint without import
   failPage = '';
   clock.mockReturnValue(Date.now() + 60_001);
   windows.length = 0;
-  expect(await (await patch({ action: 'sync' })).json()).toMatchObject({ imported: 3 });
+  expect(await (await patch({ action: 'sync' })).json()).toMatchObject({ imported: 4 });
   expect(windows.map(([, end]) => end)).toEqual(['2026-07-02', old.calendarDate]);
-  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([81.5, 82, 85]);
+  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([81.5, 81.5, 82, 85]);
+  expect(await weights()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ weightKg: 85, recordedAt: '2023-05-01', id: 'garmin:sample:12345' }),
+    expect.objectContaining({ weightKg: 81.5, recordedAt: '2026-06-30' }),
+    expect.objectContaining({ weightKg: 82, recordedAt: '2026-06-30T01:00:00.000Z' }),
+  ]));
+  clock.mockReturnValue(Date.now() + 60_001);
+  expect(await (await patch({ action: 'sync' })).json()).toMatchObject({ imported: 0 });
 
   readings.push(late, newReading);
   clock.mockReturnValue(Date.parse('2027-08-03T12:00:00Z'));
@@ -288,10 +295,10 @@ it('backfills sparse history, then catches up from its checkpoint without import
   windows.length = 0;
   await syncDueGarminProfiles();
   expect(windows).toEqual([['2026-08-05', '2027-08-04'], ['2026-06-24', '2026-08-04']]);
-  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([80, 81.5, 82, 83, 85]);
+  expect((await weights()).map((row: { weightKg: number }) => row.weightKg).sort()).toEqual([80, 81.5, 81.5, 82, 83, 85]);
   clock.mockReturnValue(Date.parse('2027-08-04T12:00:01Z'));
   windows.length = 0;
   await syncDueGarminProfiles();
   expect(windows).toEqual([['2027-07-27', '2027-08-05']]);
-  expect(await weights()).toHaveLength(5);
+  expect(await weights()).toHaveLength(6);
 });

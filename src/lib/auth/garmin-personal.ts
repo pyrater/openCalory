@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { isProfileMode, openProfileRegistry, ownerDatabasePath } from './profile-registry';
@@ -34,7 +34,8 @@ const garminTimestamp = z.preprocess(value => {
   return typeof value === 'number' && value > 0 && value <= maxTimestampMs ? Math.trunc(value) : value;
 }, z.number().int().positive().max(maxTimestampMs));
 const weightSchema = z.object({
-  calendarDate: z.iso.date(), timestampGMT: garminTimestamp, weight: garminWeightKg,
+  calendarDate: z.iso.date(), timestampGMT: garminTimestamp.nullable(), weight: garminWeightKg,
+  samplePk: z.unknown().optional(),
 });
 const rangeSchema = z.object({
   dailyWeightSummaries: z.array(z.object({
@@ -174,6 +175,7 @@ async function fetchWeightPage(token: string, start: string, end: string, diagno
   const parsed = rangeSchema.safeParse(payload);
   if (!parsed.success) return invalid(parsed.error.issues[0], payload);
   const rows: Reading[] = [];
+  const dateOnlyOccurrences = new Map<string, number>();
   for (const summary of parsed.data.dailyWeightSummaries) {
     if (summary.summaryDate < start || summary.summaryDate > end) return decodeError('range_shape');
     let weights = summary.allWeightMetrics ?? [];
@@ -186,8 +188,25 @@ async function fetchWeightPage(token: string, start: string, end: string, diagno
         || (!weights.length && summary.numOfWeightEntries !== 0)) return decodeError('incomplete_day');
     for (const row of weights) {
       if (row.calendarDate !== summary.summaryDate) return decodeError('calendar_date');
-      rows.push({ id: `garmin:0${row.timestampGMT}`, date: row.calendarDate,
-        weightKg: row.weight, recordedAt: new Date(row.timestampGMT).toISOString() });
+      let id: string;
+      let recordedAt: string;
+      if (row.timestampGMT !== null) {
+        id = `garmin:0${row.timestampGMT}`;
+        recordedAt = new Date(row.timestampGMT).toISOString();
+      } else {
+        // Garmin can return a real weigh-in without a UTC instant. Keep the
+        // known calendar day, not a guessed timezone or invented time of day.
+        recordedAt = row.calendarDate;
+        if (typeof row.samplePk === 'number' && Number.isSafeInteger(row.samplePk) && row.samplePk > 0) {
+          id = `garmin:sample:${row.samplePk}`;
+        } else {
+          const fingerprint = createHash('sha256').update(`${row.calendarDate}:${row.weight}`).digest('hex');
+          const occurrence = (dateOnlyOccurrences.get(fingerprint) ?? 0) + 1;
+          dateOnlyOccurrences.set(fingerprint, occurrence);
+          id = `garmin:date-only:${fingerprint}:${occurrence}`;
+        }
+      }
+      rows.push({ id, date: row.calendarDate, weightKg: row.weight, recordedAt });
     }
   }
   const previous = parsed.data.previousDateWeight?.calendarDate;
