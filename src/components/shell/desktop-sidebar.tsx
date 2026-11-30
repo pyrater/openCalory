@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Apple,
   TrendingUp,
+  Activity,
   UtensilsCrossed,
   Settings,
   Plus,
@@ -33,6 +34,7 @@ interface SidebarNavItem {
 const SIDEBAR_ITEMS: SidebarNavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutGrid },
   { label: "Food Log", href: "/log", icon: Apple },
+  { label: "Workouts", href: "/workouts", icon: Activity },
   { label: "Trends", href: "/trends", icon: TrendingUp },
   { label: "Recipes", href: "/recipes", icon: UtensilsCrossed },
   { label: "Settings", href: "/settings", icon: Settings },

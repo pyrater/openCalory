@@ -3,6 +3,9 @@ import { linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { isProfileMode, openProfileRegistry, ownerDatabasePath } from './profile-registry';
 import { importGarminWeights, withProfileDatabase } from '@/lib/db/server-db';
+import { decodeGarminActivities, garminActivityPageSize } from '@/lib/workouts/garmin-activity';
+import type { GarminWorkout } from '@/lib/workouts/model';
+import { importGarminWorkouts } from '@/lib/workouts/storage';
 import { garminTransportCode, logGarminSync, type GarminSyncStage } from './garmin-log';
 
 const origin = 'https://personal.connectapi.garmin.com';
@@ -106,8 +109,9 @@ export function setPersonalKey(id: string, key: string | null) {
 }
 
 async function garminRequest(path: string, method: 'POST' | 'GET', authorization: string, diagnostics: GarminSyncStage): Promise<Response> {
-  const stage = method === 'POST' ? 'token exchange' : 'weight lookup';
-  diagnostics.stage = method === 'POST' ? 'token_exchange' : 'weight_lookup';
+  const activity = path.startsWith('/activitylist-service/');
+  const stage = method === 'POST' ? 'token exchange' : activity ? 'activity lookup' : 'weight lookup';
+  diagnostics.stage = method === 'POST' ? 'token_exchange' : activity ? 'activity_lookup' : 'weight_lookup';
   delete diagnostics.upstreamStatus;
   let response: Response;
   try {
@@ -237,6 +241,46 @@ async function fetchWeights(key: string, today: string, cursor: string | undefin
   }
   diagnostics.decodeReason = 'history_limit';
   throw new GarminPersonalError('Garmin history exceeded the sync safety limit. Nothing was imported.', 502);
+}
+
+const activeActivitySyncs = new Set<string>();
+
+export async function syncPersonalActivities(id: string, stillAuthorized: () => boolean): Promise<number> {
+  if (activeActivitySyncs.has(id)) throw new GarminPersonalError('Garmin workout sync is already in progress.', 429);
+  const db = openProfileRegistry();
+  activeActivitySyncs.add(id);
+  try {
+    const row = db.prepare('SELECT secret FROM garmin_personal WHERE profile_id=?').get(id);
+    if (!row) throw new GarminPersonalError('Connect your Garmin Personal API key in Settings first.', 409);
+    const secret = String(row.secret);
+    const diagnostics: GarminSyncStage = { stage: 'read_saved_key' };
+    const token = await exchangeToken(unseal(id, secret), diagnostics);
+    const today = dayOf(Date.now());
+    const startDate = shiftDay(today, -89);
+    const endDate = shiftDay(today, 1);
+    const workouts = new Map<string, GarminWorkout>();
+    for (let page = 0; page < 20; page++) {
+      const query = new URLSearchParams({ start: String(page * garminActivityPageSize), limit: String(garminActivityPageSize), startDate, endDate, excludeChildren: 'true' });
+      const response = await garminRequest(`/activitylist-service/activities/search/activities?${query}`, 'GET', `Bearer ${token}`, diagnostics);
+      const rows = decodeGarminActivities(await response.json().catch(() => null));
+      if (!rows || rows.some(workout => workout.date < startDate || workout.date > endDate)) {
+        throw new GarminPersonalError('Garmin returned unexpected activity data. No workouts were imported.', 502);
+      }
+      for (const workout of rows) workouts.set(workout.id, workout);
+      if (rows.length < garminActivityPageSize) {
+        return await withProfileDatabase(id, async () => {
+          if (!stillAuthorized() || !db.prepare('SELECT 1 FROM garmin_personal WHERE profile_id=? AND secret=?').get(id, secret)) {
+            throw new GarminPersonalError('Your profile or Garmin connection changed. No workouts were imported.', 409);
+          }
+          return importGarminWorkouts([...workouts.values()]);
+        });
+      }
+    }
+    throw new GarminPersonalError('Garmin activity history exceeded the sync limit. No workouts were imported.', 502);
+  } finally {
+    db.close();
+    activeActivitySyncs.delete(id);
+  }
 }
 
 export async function syncPersonalWeights(id: string, automatic = false): Promise<number> {

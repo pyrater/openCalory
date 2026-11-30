@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, lstatSync, openSync, renameSync } from 'node:fs';
 
-export type Operation = 'ai_health' | 'ai_meal_scan' | 'ai_refine' | 'ai_label_ocr' | 'ai_meal_ideas' | 'sync_read' | 'sync_write' | 'profile' | 'auth_session' | 'auth_totp' | 'food_lookup' | 'weight' | 'garmin_settings';
+export type Operation = 'ai_health' | 'ai_meal_scan' | 'ai_refine' | 'ai_label_ocr' | 'ai_meal_ideas' | 'sync_read' | 'sync_write' | 'profile' | 'auth_session' | 'auth_totp' | 'food_lookup' | 'weight' | 'garmin_settings' | 'garmin_workouts';
 export type Failure = 'timeout' | 'cancelled' | 'connection' | 'credentials' | 'rate_limit' | 'upstream_error' | 'invalid_response' | 'unexpected';
 const maxFileBytes = 1024 * 1024;
 const maxQueueBytes = 64 * 1024;

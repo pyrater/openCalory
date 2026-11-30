@@ -18,6 +18,7 @@ import {
   Sparkles,
   Sun,
   TrendingUp,
+  Activity,
   UtensilsCrossed,
   X,
   Zap,
@@ -254,6 +255,15 @@ function CommandPaletteDialog() {
         onSelect: closeAnd(() => {}),
       },
       {
+        id: "nav-workouts",
+        section: "Navigate",
+        label: "Go to Workouts",
+        hint: "/workouts",
+        href: "/workouts",
+        icon: Activity,
+        onSelect: closeAnd(() => {}),
+      },
+      {
         id: "nav-trends",
         section: "Navigate",
         label: "Go to Trends",
@@ -344,6 +354,7 @@ function CommandPaletteDialog() {
       "action-copy-yesterday",
       "nav-dashboard",
       "nav-log",
+      "nav-workouts",
       "nav-trends",
       "nav-recipes",
     ]);

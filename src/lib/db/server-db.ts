@@ -268,6 +268,14 @@ export async function ensureServerSchema(): Promise<void> {
         );
         CREATE INDEX IF NOT EXISTS idx_weight_logs_date_recorded ON weight_logs(date DESC, recorded_at DESC, created_at DESC);
 
+        CREATE TABLE IF NOT EXISTS workout_logs (
+          id TEXT PRIMARY KEY,
+          date TEXT NOT NULL,
+          source TEXT NOT NULL CHECK (source IN ('manual', 'garmin')),
+          data TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_workout_logs_date ON workout_logs(date DESC, id);
+
         CREATE TABLE IF NOT EXISTS pinned_foods (
           id TEXT PRIMARY KEY,
           kind TEXT NOT NULL,
