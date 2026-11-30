@@ -5,9 +5,11 @@ import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas'
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
-export const maxDuration = 60;
+import { MEAL_SCAN_STREAM, MEAL_SCAN_TIMEOUT_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 
-async function postHandler(request: Request) {
+export const maxDuration = 70;
+
+async function postHandler(request: Request, progress?: (phase: MealScanPhase) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -79,6 +81,9 @@ async function postHandler(request: Request) {
     .filter(Boolean)
     .join('\n');
 
+  // Bound the whole provider call, including retries and model failover.
+  const deadline = AbortSignal.timeout(MEAL_SCAN_TIMEOUT_MS);
+  const signal = AbortSignal.any([request.signal, deadline, ...(streamSignal ? [streamSignal] : [])]);
   try {
     const userContent = trimmedImage
       ? [
@@ -92,6 +97,7 @@ async function postHandler(request: Request) {
         ]
       : promptText;
 
+    progress?.('waiting_for_ai');
     const rawAiOutput = await callVisionChatCompletion(
       [
         {
@@ -102,15 +108,24 @@ async function postHandler(request: Request) {
       {
         temperature: 0,
         maxTokens: 3200,
-        timeoutMs: 25000,
-        signal: request.signal,
+        timeoutMs: MEAL_SCAN_TIMEOUT_MS,
+        signal,
+        // Do not share a provider request tied to another scan's cancellation.
+        enableCache: false,
       }
     );
 
+    progress?.('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealScanResponseSchema);
     const enrichedItems = await enrichMealItemsWithStaples(parsed.items);
     return NextResponse.json({ items: enrichedItems }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
+    if (deadline.aborted && !request.signal.aborted) {
+      return NextResponse.json(
+        { code: 'meal_scan_timeout', error: 'The AI provider took too long to scan this meal. Try again or log it manually.' },
+        { status: 504, headers: NO_STORE_HEADERS }
+      );
+    }
     if (err instanceof AiServiceError) {
       return NextResponse.json(
         { error: err.message },
@@ -125,4 +140,42 @@ async function postHandler(request: Request) {
   }
 }
 
-export const POST = observeApi('ai_meal_scan', postHandler, true);
+const runScan = observeApi('ai_meal_scan', postHandler, true);
+
+export async function POST(request: Request): Promise<Response> {
+  if (request.headers.get('accept') !== MEAL_SCAN_STREAM) return runScan(request);
+
+  const cancel = new AbortController();
+  const encoder = new TextEncoder();
+  // Keep validation/auth errors as normal HTTP responses. Once the stream
+  // starts, the terminal event carries the status, while diagnostics retain it.
+  return new Promise<Response>((resolve, reject) => {
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const send = (event: object) => {
+      if (cancel.signal.aborted) return;
+      controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+    };
+    void runScan(request, phase => {
+      if (!controller) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(writer) { controller = writer; },
+          cancel() { cancel.abort(); },
+        });
+        resolve(new Response(stream, { headers: {
+          ...NO_STORE_HEADERS,
+          'Content-Type': MEAL_SCAN_STREAM,
+          'X-Accel-Buffering': 'no',
+        } }));
+      }
+      send({ phase });
+    }, cancel.signal).then(async response => {
+      if (!controller) return resolve(response);
+      if (cancel.signal.aborted) return;
+      send({ status: response.status, data: await response.json() });
+      if (!cancel.signal.aborted) controller.close();
+    }).catch(error => {
+      if (!controller) reject(error);
+      else if (!cancel.signal.aborted) controller.error(error);
+    });
+  });
+}

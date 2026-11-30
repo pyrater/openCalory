@@ -838,6 +838,67 @@ describe('Task 9: Route Handlers', () => {
   });
 
   describe('POST /api/ai/meal-scan', () => {
+    it('streams real progress before a slow provider finishes, then returns the review data', async () => {
+      vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
+      vi.stubEnv('AI_API_KEY', 'fixture-key');
+      vi.stubEnv('AI_MODEL', 'fixture-model');
+      let finish!: (response: Response) => void;
+      const provider = new Promise<Response>(resolve => { finish = resolve; });
+      vi.stubGlobal('fetch', vi.fn(() => provider));
+      try {
+        const response = await postMealScan(new Request('http://localhost/api/ai/meal-scan', {
+          method: 'POST', headers: { Accept: 'application/x-ndjson' },
+          body: JSON.stringify({ contextPrompt: 'one slice of medium pizza' }),
+        }));
+        expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+        const reader = response.body!.getReader();
+        const decoder = new TextDecoder();
+        expect(JSON.parse(decoder.decode((await reader.read()).value))).toEqual({ phase: 'waiting_for_ai' });
+        finish(Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{
+          name: 'Pizza slice', grams: 95, per100g: { calories: 265, protein: 11, carbs: 32, fat: 10, fiber: 2 },
+        }] }) } }] }));
+        expect(JSON.parse(decoder.decode((await reader.read()).value))).toEqual({ phase: 'preparing_review' });
+        expect(JSON.parse(decoder.decode((await reader.read()).value))).toMatchObject({
+          status: 200, data: { items: [{ name: 'Pizza slice', grams: 95 }] },
+        });
+        expect((await reader.read()).done).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }, 2000);
+
+    it.each([false, true])('accepts a meal completion that outlasts the old deadline (photo: %s)', async (photo) => {
+      vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
+      vi.stubEnv('AI_API_KEY', 'fixture-key');
+      vi.stubEnv('AI_MODEL', 'fixture-model');
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+        const controller = new AbortController();
+        if (ms < 30_000) controller.abort(new DOMException('Timed out', 'TimeoutError'));
+        return controller.signal;
+      });
+      const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+        init.signal?.throwIfAborted();
+        const content = JSON.parse(String(init.body)).messages[0].content;
+        expect(Array.isArray(content)).toBe(photo);
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{
+          name: 'Pizza slice', grams: 95, per100g: { calories: 265, protein: 11, carbs: 32, fat: 10, fiber: 2 },
+        }] }) } }] });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const response = await postMealScan(new Request('http://localhost/api/ai/meal-scan', {
+          method: 'POST', body: JSON.stringify({ contextPrompt: 'one slice of medium pizza',
+            ...(photo ? { imageDataUrl: 'data:image/jpeg;base64,abc123' } : {}) }),
+        }));
+        expect(response.status).toBe(200);
+        expect((await response.json()).items[0]).toMatchObject({ grams: 95 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } finally {
+        timeout.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('returns 400 when imageDataUrl is missing', async () => {
       const req = new Request('http://localhost/api/ai/meal-scan', {
         method: 'POST',

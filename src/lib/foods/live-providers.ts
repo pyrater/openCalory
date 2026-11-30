@@ -201,6 +201,12 @@ function parseOptionalNum(val: unknown): number | undefined {
 // 1. Live Open Food Facts (world + optional regional host)
 // ============================================================================
 
+class OffSearchHttpError extends Error {
+  constructor(host: string, readonly status: number) {
+    super(`OFF (${host}) returned ${status}`);
+  }
+}
+
 async function fetchOffHostSearch(
   host: string,
   query: string,
@@ -228,7 +234,7 @@ async function fetchOffHostSearch(
   );
 
   if (!res.ok) {
-    throw new Error(`OFF (${host}) returned ${res.status}`);
+    throw new OffSearchHttpError(host, res.status);
   }
 
   const data = (await res.json()) as { products?: unknown[] };
@@ -262,7 +268,7 @@ async function fetchOffHostSearch(
   return items;
 }
 
-async function searchOffLive(
+async function searchOffLegacy(
   query: string,
   region?: string,
   signal?: AbortSignal
@@ -298,6 +304,48 @@ async function searchOffLive(
   }
 
   return combined;
+}
+
+async function searchOffLive(query: string, region?: string, signal?: AbortSignal): Promise<FoodItem[]> {
+  try {
+    return await searchOffLegacy(query, region, signal);
+  } catch (error) {
+    if (signal?.aborted || !(error instanceof OffSearchHttpError) || error.status < 500) throw error;
+  }
+
+  return (await searchOffIndexProducts(query, signal)).flatMap(product => {
+    const item = parseOffProduct(product.code, { status: 1, product });
+    if (!item || item.name === 'Unknown Food') return [];
+    const { calories, protein, carbs, fat } = item.nutrientsPerBasis;
+    if (!calories && !protein && !carbs && !fat) return [];
+    return [enrichItem({ ...item, accuracyTier: 4 })];
+  });
+}
+
+export async function searchOffIndexProducts(
+  query: string, signal?: AbortSignal, country?: 'ph', limit = 6
+): Promise<Array<OffProduct & { code: string }>> {
+  // The new search index omits nutrient values. Fetch details only for a
+  // bounded set of candidates to stay within OFF's product lookup limits.
+  const url = new URL('https://search.openfoodfacts.org/search');
+  const text = query.replace(/[+\-!(){}\[\]^"~*?:\\/|&]/g, '\\$&');
+  url.searchParams.set('q', country === 'ph' ? `(${text}) AND countries:"en:philippines"` : text);
+  url.searchParams.set('page_size', '12');
+  url.searchParams.set('fields', 'code,obsolete');
+  const res = await fetchWithTimeout(url.toString(), {
+    headers: { 'User-Agent': OFF_USER_AGENT, Accept: 'application/json' },
+  }, signal);
+  if (!res.ok) throw new OffSearchHttpError(url.hostname, res.status);
+  const data = (await res.json()) as { hits?: Array<{ code?: unknown; obsolete?: boolean } | null> };
+  if (!Array.isArray(data?.hits)) throw new Error('OFF search returned an invalid response');
+  const codes = [...new Set(data.hits.flatMap(hit =>
+    typeof hit?.code === 'string' && /^\d{8,14}$/.test(hit.code) && !hit.obsolete ? [hit.code] : []
+  ))].slice(0, Math.min(6, limit));
+  const results = await Promise.allSettled(codes.map(code => fetchOffProduct(code, signal)));
+  if (results.length && results.every(result => result.status === 'rejected')) {
+    throw new Error('OFF product details unavailable');
+  }
+  return results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
 }
 
 // ============================================================================
@@ -955,7 +1003,7 @@ export async function searchLiveProviders(
   return result;
 }
 
-async function lookupOffBarcode(code: string, signal?: AbortSignal): Promise<FoodItem | null> {
+async function fetchOffProduct(code: string, signal?: AbortSignal): Promise<(OffProduct & { code: string }) | null> {
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_PRODUCT_FIELDS}`;
   const res = await fetchWithTimeout(
     url,
@@ -969,9 +1017,16 @@ async function lookupOffBarcode(code: string, signal?: AbortSignal): Promise<Foo
     signal
   );
 
-  if (!res.ok) return null;
-  const data = await res.json();
-  const item = parseOffProduct(code, data);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new OffSearchHttpError('world.openfoodfacts.org', res.status);
+  const data = (await res.json()) as { status?: number; product?: OffProduct & { code?: string } };
+  if (data?.status !== 1 || !data.product) return null;
+  return { ...data.product, code };
+}
+
+async function lookupOffBarcode(code: string, signal?: AbortSignal): Promise<FoodItem | null> {
+  const product = await fetchOffProduct(code, signal);
+  const item = product && parseOffProduct(code, { status: 1, product });
   if (!item) return null;
 
   item.accuracyTier = 4;

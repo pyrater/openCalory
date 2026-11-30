@@ -603,6 +603,33 @@ describe('live-providers and unified food API routes', () => {
   });
 
   describe('searchLiveProviders edge cases', () => {
+    it('returns usable online matches when the legacy OFF search and USDA are unavailable', async () => {
+      const temp = await buildTempCatalogDir([]);
+      tempDirs.push(temp.dir);
+      process.env.FOOD_CATALOG_DIR = temp.dir;
+      resetServerCatalogCache();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/cgi/search.pl') return makeJsonResponse({}, 503);
+        if (url.hostname === 'api.nal.usda.gov') return makeJsonResponse({}, 429);
+        if (url.hostname === 'search.openfoodfacts.org' && url.pathname === '/search') {
+          expect(url.searchParams.get('q')).toBe('cheerios');
+          return makeJsonResponse({ hits: [{ code: '0016000487727' }, { code: '0016000487727' }] });
+        }
+        if (url.pathname === '/api/v2/product/0016000487727.json') {
+          return makeJsonResponse({ status: 1, product: { code: '0016000487727', product_name: 'Cheerios',
+            nutriments: { 'energy-kcal_100g': 359, proteins_100g: 12, carbohydrates_100g: 74, fat_100g: 7 } } });
+        }
+        throw new Error('Unexpected fetch');
+      });
+      const response = await searchRoute(new NextRequest('http://localhost/api/foods/search?q=cheerios&online=1'));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.items).toContainEqual(expect.objectContaining({ source: 'off', barcode: '0016000487727',
+        nutrientsPerBasis: expect.objectContaining({ calories: 359 }) }));
+      expect(body.providersUsed).toContain('off');
+    });
+
     it('queries regional + world OFF hosts when region is specified and surfaces partialError on provider failure', async () => {
       const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = String(input);

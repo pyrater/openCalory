@@ -4,6 +4,24 @@
 
 It stores your nutrition data locally in your browser (`IndexedDB`) for instant offline speed, optionally syncs across devices via SQLite or [Turso](https://turso.tech), and integrates with any OpenAI-compatible vision API for meal photo scanning, nutrition label OCR, and macro-fitting meal ideas—with zero subscriptions or third-party account lock-in.
 
+## What this fork adds
+
+`pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). Here are the main differences on the fork's `main` branch:
+
+| Area | What's different |
+| --- | --- |
+| **Multi-user household profiles** | One self-hosted server can serve multiple people. Each profile has its own unlock key, browser store, server SQLite database and sync state. The original diary stays with the owner, and everyone shares the food catalog. See the [household setup guide](docs/household-profiles.md). |
+| **Optional TOTP two-factor login** | Each household profile can enable authenticator-app verification. Sign-in then requires the profile unlock key and a six-digit authenticator code or a single-use recovery code. See [two-step verification](docs/household-profiles.md#optional-two-step-verification). |
+| **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
+| **Apple Health for households** | The upstream iOS Shortcut integration now supports a separate, revocable Shortcut key for each profile. The key is not a login credential. |
+| **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
+| **Docker images and diagnostics** | GitHub Actions smoke-tests the Docker image before publishing it to `ghcr.io/pyrater/opencalory`, tagged by commit and as `main`. The container also writes structured diagnostics for AI, Garmin and selected server requests to Docker logs and a rotating file. See [server diagnostics](docs/server-diagnostics.md). |
+| **Bug fixes** | Fixed offline food catalog worker startup, incorrect weight handling in the goals calculator, garbled UI punctuation, and sign-in behind a configured HTTPS reverse proxy. Garmin imports also handle weigh-ins that have a local date but no GMT timestamp. |
+
+Household profiles require a self-hosted Node.js server with persistent local SQLite and HTTPS in production. The Vercel badge below still deploys the upstream project.
+
+[Compare upstream and fork on GitHub](https://github.com/NathanP278/openCalory/compare/main...pyrater:openCalory:main)
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FNathanP278%2FopenCalory&env=USDA_API_KEY,AI_BASE_URL,AI_API_KEY,AI_MODEL,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,SYNC_ACCESS_KEY,SHORTCUT_API_KEY&envDescription=All%20environment%20variables%20are%20optional.%20Add%20Turso%20for%20cloud%20sync%20and%20an%20OpenAI-compatible%20vision%20API%20for%20AI%20meal%20scanning.&project-name=opencalory&repository-name=opencalory)
 
 <p align="center">

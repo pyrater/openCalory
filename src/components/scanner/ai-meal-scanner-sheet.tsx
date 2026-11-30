@@ -1,6 +1,7 @@
 "use client";
 
 import { profileFetch } from '@/lib/auth/profile-client';
+import { MEAL_SCAN_STREAM, MEAL_SCAN_TIMEOUT_MS, readMealScanResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Camera,
@@ -54,9 +55,9 @@ const TEXT_MEAL_EXAMPLES = [
 const MEAL_SCAN_MAX_DIMENSION = 640;
 const MEAL_SCAN_JPEG_QUALITY = 0.72;
 const CLIENT_SCAN_CACHE_LIMIT = 16;
-const SPECULATIVE_SCAN_DEBOUNCE_MS = 600;
 const MAX_SCAN_RETRY_ATTEMPTS = 2;
-const CLIENT_SCAN_TIMEOUT_MS = 35_000;
+// Leave room for transport after the provider's full minute.
+const CLIENT_SCAN_TIMEOUT_MS = MEAL_SCAN_TIMEOUT_MS + 5_000;
 const CLIENT_RETRY_BASE_DELAY_MS = 1500;
 const CLIENT_RETRY_MAX_DELAY_MS = 8000;
 const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503, 504]);
@@ -102,6 +103,21 @@ function waitWithAbort(ms: number, signal: AbortSignal): Promise<void> {
     }, ms);
     signal.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+function ScanProgress({ label, startedAt }: { label: string; startedAt: number }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const tick = () => setElapsed(Math.floor((performance.now() - startedAt) / 1000));
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return <>
+    <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+    <span>{label}</span>
+    <span aria-hidden="true" className="tabular-nums whitespace-nowrap">({elapsed}s)</span>
+  </>;
 }
 
 const QUALITATIVE_REFINE_PATTERN =
@@ -199,7 +215,6 @@ export interface AiMealScannerSheetProps {
   open: boolean;
   date?: string;
   mealSlot?: string;
-  enableSpeculativeScan?: boolean;
   onClose: () => void;
 }
 
@@ -207,7 +222,6 @@ export function AiMealScannerSheet({
   open,
   date,
   mealSlot,
-  enableSpeculativeScan,
   onClose,
 }: AiMealScannerSheetProps) {
   const storeDate = useLoggerStore((s) => s.activeDate);
@@ -225,7 +239,8 @@ export function AiMealScannerSheet({
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [contextPrompt, setContextPrompt] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [scanProgress, setScanProgress] = useState('');
+  const [scanStartedAt, setScanStartedAt] = useState(0);
   const [scanError, setScanError] = useState<string | null>(null);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -250,14 +265,8 @@ export function AiMealScannerSheet({
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
 
-  const shouldSpeculate = enableSpeculativeScan ?? process.env.NODE_ENV !== 'test';
   const scanCacheRef = useRef<Map<string, AiDraftItem[]>>(new Map());
-  const inFlightScanRef = useRef<{
-    key: string;
-    promise: Promise<AiDraftItem[]>;
-    controller: AbortController;
-    isSpeculative: boolean;
-  } | null>(null);
+  const inFlightScanRef = useRef<AbortController | null>(null);
 
   // Sync draft data into local stage 1 state if present
   const [prevDraft, setPrevDraft] = useState(aiDraft);
@@ -280,7 +289,6 @@ export function AiMealScannerSheet({
     setPrevOpen(open);
     if (!open) {
       setIsAnalyzing(false);
-      setRetryAttempt(0);
       setIsRefining(false);
       setScanError(null);
       setRefineError(null);
@@ -311,7 +319,7 @@ export function AiMealScannerSheet({
     async (
       imgUrl: string | null,
       ctxPrompt: string,
-      speculative: boolean
+      controller: AbortController
     ): Promise<AiDraftItem[]> => {
       const trimmedImg = imgUrl ? imgUrl.trim() : '';
       const trimmedPrompt = ctxPrompt.trim();
@@ -322,24 +330,18 @@ export function AiMealScannerSheet({
         return cloneDraftItems(cached);
       }
 
-      const activeInFlight = inFlightScanRef.current;
-      if (activeInFlight && activeInFlight.key === cacheKey) {
-        if (!speculative) {
-          activeInFlight.isSpeculative = false;
-        }
-        const items = await activeInFlight.promise;
-        return cloneDraftItems(items);
-      }
-
-      if (activeInFlight) {
-        activeInFlight.controller.abort();
-        inFlightScanRef.current = null;
-      }
-
-      const controller = new AbortController();
-      const maxRetries = speculative ? 0 : MAX_SCAN_RETRY_ATTEMPTS;
-
-      const promise = (async (): Promise<AiDraftItem[]> => {
+      const deadline = new AbortController();
+      const signal = AbortSignal.any([controller.signal, deadline.signal]);
+      const timeoutId = setTimeout(() => deadline.abort(), CLIENT_SCAN_TIMEOUT_MS);
+      const sending = trimmedImg ? 'Uploading photo…' : 'Sending meal description…';
+      const report = (phase: MealScanPhase) => {
+        if (!signal.aborted) setScanProgress(phase === 'waiting_for_ai' ? 'Waiting for AI response…' : 'Preparing meal review…');
+      };
+      const retry = async (headers: Headers | undefined, attempt: number) => {
+        setScanProgress(`Retrying AI request (${attempt + 2}/${MAX_SCAN_RETRY_ATTEMPTS + 1})…`);
+        await waitWithAbort(parseClientRetryDelayMs(headers, attempt), signal);
+      };
+      try {
         const requestBody: { imageDataUrl?: string; contextPrompt?: string } = {};
         if (trimmedImg) {
           requestBody.imageDataUrl = trimmedImg;
@@ -350,76 +352,47 @@ export function AiMealScannerSheet({
 
         let attempt = 0;
         while (true) {
-          if (!speculative) {
-            setRetryAttempt(attempt);
-          }
-
-          const attemptController = new AbortController();
-          let timedOut = false;
-          const onOuterAbort = () => attemptController.abort();
-          controller.signal.addEventListener('abort', onOuterAbort, { once: true });
-          const timeoutId = setTimeout(() => {
-            timedOut = true;
-            attemptController.abort();
-          }, CLIENT_SCAN_TIMEOUT_MS);
-
+          signal.throwIfAborted();
+          setScanProgress(sending);
           let res: Response;
+          let result: Awaited<ReturnType<typeof readMealScanResult>>;
           try {
             res = await profileFetch('/api/ai/meal-scan', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', Accept: MEAL_SCAN_STREAM },
               body: JSON.stringify(requestBody),
-              signal: attemptController.signal,
+              signal,
             });
+            result = await readMealScanResult(res, report);
+            signal.throwIfAborted();
           } catch (err: unknown) {
-            clearTimeout(timeoutId);
-            controller.signal.removeEventListener('abort', onOuterAbort);
-
-            if (controller.signal.aborted) {
-              throw new DOMException('Aborted', 'AbortError');
-            }
-
-            if (attempt < maxRetries) {
-              const delayMs = parseClientRetryDelayMs(undefined, attempt);
-              attempt += 1;
-              await waitWithAbort(delayMs, controller.signal);
+            signal.throwIfAborted();
+            if (attempt < MAX_SCAN_RETRY_ATTEMPTS) {
+              await retry(undefined, attempt++);
               continue;
             }
-
-            if (timedOut) {
-              throw new Error(
-                'AI meal scan timed out after multiple attempts. Please try again.'
-              );
-            }
-            throw err instanceof Error
-              ? err
-              : new Error('Network error while scanning meal. Please try again.');
-          } finally {
-            clearTimeout(timeoutId);
-            controller.signal.removeEventListener('abort', onOuterAbort);
+            throw err instanceof Error ? err : new Error('Network error while scanning meal. Please try again.');
           }
 
-          const data = await res.json().catch(() => ({}));
-
-          if (res.status === 401) {
+          const { status, data } = result;
+          if (status === 401) {
             useLoggerStore.getState().setSyncAuthLocked(true);
             throw new Error(
               data.error || 'Sync & AI locked. Enter your passphrase below to unlock and retry.'
             );
           }
 
-          if (!res.ok) {
-            const errMsg = data.error || `Meal scan failed with status ${res.status}`;
+          if (status < 200 || status >= 300) {
+            const errMsg = data.error || `Meal scan failed with status ${status}`;
             const canRetry =
-              attempt < maxRetries &&
-              !controller.signal.aborted &&
-              RETRYABLE_SCAN_STATUSES.has(res.status) &&
-              !isPermanentConfigError(res.status, errMsg);
+              attempt < MAX_SCAN_RETRY_ATTEMPTS &&
+              !signal.aborted &&
+              RETRYABLE_SCAN_STATUSES.has(status) &&
+              data.code !== 'meal_scan_timeout' &&
+              !isPermanentConfigError(status, errMsg);
 
             if (canRetry) {
-              const delayMs = parseClientRetryDelayMs(res.headers, attempt);
-              attempt += 1;
-              await waitWithAbort(delayMs, controller.signal);
+              await retry(res.headers, attempt++);
               continue;
             }
 
@@ -427,10 +400,8 @@ export function AiMealScannerSheet({
           }
 
           if (!Array.isArray(data.items) || data.items.length === 0) {
-            if (attempt < maxRetries && !controller.signal.aborted) {
-              const delayMs = parseClientRetryDelayMs(res.headers, attempt);
-              attempt += 1;
-              await waitWithAbort(delayMs, controller.signal);
+            if (attempt < MAX_SCAN_RETRY_ATTEMPTS && !signal.aborted) {
+              await retry(res.headers, attempt++);
               continue;
             }
             throw new Error(
@@ -465,21 +436,14 @@ export function AiMealScannerSheet({
 
           return itemsWithIds;
         }
-      })().finally(() => {
-        if (inFlightScanRef.current?.controller === controller) {
-          inFlightScanRef.current = null;
+      } catch (error) {
+        if (deadline.signal.aborted && !controller.signal.aborted) {
+          throw new Error('AI meal scan timed out. Try again or log the meal manually.');
         }
-      });
-
-      inFlightScanRef.current = {
-        key: cacheKey,
-        promise,
-        controller,
-        isSpeculative: speculative,
-      };
-
-      const items = await promise;
-      return cloneDraftItems(items);
+        throw error;
+      } finally {
+        clearTimeout(timeoutId);
+      }
     },
     []
   );
@@ -487,7 +451,7 @@ export function AiMealScannerSheet({
   // Abort in-flight requests when sheet closes or unmounts
   useEffect(() => {
     if (!open && inFlightScanRef.current) {
-      inFlightScanRef.current.controller.abort();
+      inFlightScanRef.current.abort();
       inFlightScanRef.current = null;
     }
   }, [open]);
@@ -495,43 +459,16 @@ export function AiMealScannerSheet({
   useEffect(() => {
     return () => {
       if (inFlightScanRef.current) {
-        inFlightScanRef.current.controller.abort();
+        inFlightScanRef.current.abort();
         inFlightScanRef.current = null;
       }
     };
   }, []);
 
-  // Warm staples dataset while the scanner sheet is open
+  // Warm the local staples dataset without sending meal data before Analyze.
   useEffect(() => {
-    if (!open || !shouldSpeculate) return;
-    loadStaples().catch(() => {
-      // Non-fatal preload
-    });
-  }, [open, shouldSpeculate]);
-
-  // Speculative pre-scan while user reviews preview / types context in Stage 2
-  useEffect(() => {
-    if (!shouldSpeculate || !open || !showPreScanHitl || !imageDataUrl) {
-      return;
-    }
-
-    const trimmed = contextPrompt.trim();
-    const cacheKey = `${imageDataUrl}::${trimmed}`;
-    if (
-      scanCacheRef.current.has(cacheKey) ||
-      inFlightScanRef.current?.key === cacheKey
-    ) {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      executeMealScan(imageDataUrl, trimmed, true).catch(() => {
-        // Ignore speculative errors silently; user clicks Analyze Meal for explicit scan & error feedback
-      });
-    }, SPECULATIVE_SCAN_DEBOUNCE_MS);
-
-    return () => clearTimeout(timer);
-  }, [shouldSpeculate, open, showPreScanHitl, imageDataUrl, contextPrompt, executeMealScan]);
+    if (open) loadStaples().catch(() => {});
+  }, [open]);
 
   // Escape key listener to close sheet (guarded when swap modal or recipe builder modal is open)
   useEffect(() => {
@@ -699,13 +636,17 @@ export function AiMealScannerSheet({
   const handleAnalyzeMeal = async () => {
     const trimmedContext = contextPrompt.trim();
     const effectiveImage = inputMode === 'text' ? null : imageDataUrl;
-    if (!effectiveImage && !trimmedContext) return;
-
+    if ((!effectiveImage && !trimmedContext) || inFlightScanRef.current) return;
+    const controller = new AbortController();
+    inFlightScanRef.current = controller;
+    setScanStartedAt(performance.now());
+    setScanProgress(effectiveImage ? 'Uploading photo…' : 'Sending meal description…');
     setIsAnalyzing(true);
     setScanError(null);
 
     try {
-      const itemsWithIds = await executeMealScan(effectiveImage, trimmedContext, false);
+      const itemsWithIds = await executeMealScan(effectiveImage, trimmedContext, controller);
+      controller.signal.throwIfAborted();
 
       setAiDraft({
         imageDataUrl: effectiveImage,
@@ -718,15 +659,18 @@ export function AiMealScannerSheet({
         return;
       }
       const msg = err instanceof Error ? err.message : 'Failed to analyze meal';
-      setScanError(msg);
+      if (inFlightScanRef.current === controller) setScanError(msg);
     } finally {
-      setIsAnalyzing(false);
-      setRetryAttempt(0);
+      if (inFlightScanRef.current === controller) {
+        inFlightScanRef.current = null;
+        setIsAnalyzing(false);
+      }
     }
   };
 
   // Manual draft creation without photo
   const handleStartManualDraft = () => {
+    inFlightScanRef.current?.abort();
     setImageDataUrl(null);
     setContextPrompt('');
     setScanError(null);
@@ -938,6 +882,7 @@ export function AiMealScannerSheet({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="w-9 h-1 rounded-full bg-border mx-auto mb-3 shrink-0 sm:hidden" aria-hidden="true" />
+          <span role="status" className="sr-only">{isAnalyzing ? scanProgress : ''}</span>
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-border">
             <div className="flex items-center gap-2.5">
@@ -1184,14 +1129,7 @@ export function AiMealScannerSheet({
                     className="tactile-press w-full py-3 rounded-full bg-foreground text-background font-semibold text-xs hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2 shadow-xs"
                   >
                     {isAnalyzing ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>
-                          {retryAttempt > 0
-                            ? `Retrying meal scan (attempt ${retryAttempt + 1} of ${MAX_SCAN_RETRY_ATTEMPTS + 1})...`
-                            : 'Analyzing meal description...'}
-                        </span>
-                      </>
+                      <ScanProgress label={scanProgress} startedAt={scanStartedAt} />
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4" />
@@ -1299,14 +1237,7 @@ export function AiMealScannerSheet({
                   className="tactile-press w-full py-3 rounded-full bg-foreground text-background font-semibold text-xs hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2 shadow-xs"
                 >
                   {isAnalyzing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>
-                        {retryAttempt > 0
-                          ? `Retrying meal scan (attempt ${retryAttempt + 1} of ${MAX_SCAN_RETRY_ATTEMPTS + 1})...`
-                          : 'Analyzing meal with your notes...'}
-                      </span>
-                    </>
+                    <ScanProgress label={scanProgress} startedAt={scanStartedAt} />
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4" />

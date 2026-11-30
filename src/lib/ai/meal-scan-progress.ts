@@ -1,0 +1,45 @@
+import type { AiDraftItem } from '@/stores/logger-store';
+
+export const MEAL_SCAN_STREAM = 'application/x-ndjson';
+export const MEAL_SCAN_TIMEOUT_MS = 60_000;
+export type MealScanPhase = 'waiting_for_ai' | 'preparing_review';
+
+interface MealScanResult {
+  status: number;
+  data: { items?: Partial<AiDraftItem>[]; code?: string; error?: string };
+}
+
+export async function readMealScanResult(
+  response: Response,
+  onProgress: (phase: MealScanPhase) => void
+): Promise<MealScanResult> {
+  if (!response.headers?.get('content-type')?.startsWith(MEAL_SCAN_STREAM) || !response.body) {
+    return { status: response.status, data: await response.json().catch(() => ({})) ?? {} };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error('The meal scan connection closed before the result arrived.');
+      pending += decoder.decode(value, { stream: true });
+      let end: number;
+      while ((end = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, end);
+        pending = pending.slice(end + 1);
+        const event = JSON.parse(line);
+        if (event.phase === 'waiting_for_ai' || event.phase === 'preparing_review') {
+          onProgress(event.phase);
+        } else if (typeof event.status === 'number' && event.data) {
+          return { status: event.status, data: event.data };
+        }
+      }
+    }
+  } finally {
+    // Release the stream even when the consumer stops on the terminal event.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}

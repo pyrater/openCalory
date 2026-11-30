@@ -524,6 +524,23 @@ describe('Open Food Facts Adapter & Barcode Waterfall', () => {
       expect(String(fetchSpy.mock.calls[1][0])).toContain('https://world.openfoodfacts.org/cgi/search.pl');
     });
 
+    test('the recipe search proxy returns product nutrition when legacy search returns 503', async () => {
+      const product = { code: '4800016644801', product_name: 'Pancit Canton', nutriments: { 'energy-kcal_100g': 450 } };
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === '/cgi/search.pl') return new Response(null, { status: 503 });
+        if (url.hostname === 'search.openfoodfacts.org') {
+          expect(url.searchParams.get('q')).toContain('countries:"en:philippines"');
+          return Response.json({ hits: [{ code: product.code }] });
+        }
+        if (url.pathname === `/api/v2/product/${product.code}.json`) return Response.json({ status: 1, product });
+        throw new Error('Unexpected fetch');
+      });
+      const res = await offSearchRouteHandler(new NextRequest('http://localhost/api/off/search?q=pancit&country=ph'));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ products: [product] });
+    });
+
     test('searchOffFoods filters stubs and tags PH catalog products', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(

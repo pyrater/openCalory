@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { searchOffIndexProducts } from '@/lib/foods/live-providers';
 
 const OFF_SEARCH_FIELDS = [
   'code',
@@ -44,8 +45,8 @@ export async function GET(request: NextRequest) {
   targetUrl.searchParams.set('page_size', String(pageSize));
   targetUrl.searchParams.set('fields', OFF_SEARCH_FIELDS);
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = AbortSignal.any([request.signal, timeout]);
 
   try {
     const upstreamRes = await fetch(targetUrl.toString(), {
@@ -54,9 +55,14 @@ export async function GET(request: NextRequest) {
         'User-Agent': 'openCalory/1.0 (https://opencalory.local)',
         Accept: 'application/json',
       },
-      signal: controller.signal,
+      signal,
       next: { revalidate: 3600 },
     });
+
+    if (upstreamRes.status >= 500) {
+      const products = await searchOffIndexProducts(query, signal, country === 'ph' ? 'ph' : undefined, pageSize);
+      return NextResponse.json({ products }, { headers: { 'Cache-Control': 'public, max-age=60' } });
+    }
 
     if (!upstreamRes.ok) {
       return NextResponse.json(
@@ -72,13 +78,11 @@ export async function GET(request: NextRequest) {
         'Cache-Control': 'public, max-age=3600',
       },
     });
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
+  } catch {
+    const isAbort = signal.aborted;
     return NextResponse.json(
       { error: isAbort ? 'Open Food Facts request timed out.' : 'Failed to fetch from Open Food Facts.' },
       { status: isAbort ? 504 : 502 }
     );
-  } finally {
-    clearTimeout(timeoutId);
   }
 }
