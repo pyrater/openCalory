@@ -4,12 +4,13 @@ const name = z.string().trim().min(1).max(120);
 const duration = z.number().positive().max(10080);
 const calories = z.number().nonnegative().max(100_000);
 export const manualWorkoutId = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).refine(id => !id.startsWith('garmin-'));
-const base = { id: manualWorkoutId, date: z.iso.date(), name, source: z.literal('manual') };
+const base = { id: manualWorkoutId, date: z.iso.date(), name, source: z.literal('manual'),
+  calories: calories.optional(), estimateWeightKg: z.number().positive().max(1000).optional() };
 export const manualWorkoutSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ ...base, kind: z.literal('cardio'), durationMinutes: duration, calories: calories.optional() }),
+  z.strictObject({ ...base, kind: z.literal('cardio'), durationMinutes: duration }),
   z.strictObject({
     ...base, kind: z.literal('strength'), sets: z.number().int().min(1).max(999),
-    reps: z.number().int().min(1).max(9999), weightKg: z.number().nonnegative().max(2000).optional(),
+    reps: z.number().int().min(1).max(9999), weightKg: z.number().nonnegative().max(2000).optional(), durationMinutes: duration.optional(),
   }),
 ]);
 export type ManualWorkout = z.infer<typeof manualWorkoutSchema>;

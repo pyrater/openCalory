@@ -32,6 +32,10 @@ MyFitnessPal’s API documentation describes partner integrations logging discre
 
 ## Sources
 
+- Manual workout estimates use standard adult MET values from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/). The calculator reports gross energy (`MET × 3.5 × body weight in kg × minutes ÷ 200`, rounded to kcal). Individual lifts without a specific value use a comparable resistance-training activity; sets, reps, and weight lifted do not determine the estimate. Garmin retains its reported calories, and neither source adjusts the food calorie goal.
+
+- The [MyFitnessPal exercise lookup](https://www.myfitnesspal.com/exercise/lookup) is a workflow reference: find or choose an activity, enter body weight and duration, and preview the estimate. [MyFitnessPal documents its use of METs](https://support.myfitnesspal.com/hc/en-us/articles/360032272372-Understanding-changes-in-your-exercise-calories), but openCalory uses its own bundled catalog, not MyFitnessPal's database, account data, or exact calculator. The [Compendium publishers](https://pacompendium.com/) permit commercial use and ask users to cite the source and retain the MET values. Example: [running at 9 mph](https://pacompendium.com/running/) is activity 12110 (13.0 MET); 30 minutes at 173.5 lb gives about 537 kcal with openCalory's formula.
+
 - Garmin Personal API FAQ: https://developer.garmin.com/gc-developer-program/personal/personal-faq
 - Garmin Personal API overview: https://developer.garmin.com/gc-developer-program/personal/personal-api
 - Garmin Personal API Swagger: https://developer.garmin.com/gc-developer-program/personal/swagger-docs/
