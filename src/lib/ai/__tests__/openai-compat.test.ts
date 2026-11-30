@@ -838,6 +838,74 @@ describe('Task 9: Route Handlers', () => {
   });
 
   describe('POST /api/ai/meal-scan', () => {
+    it('shows live output from a vision provider before the photo result finishes', async () => {
+      vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
+      vi.stubEnv('AI_API_KEY', 'fixture-key');
+      vi.stubEnv('AI_MODEL', 'fixture-model');
+      const encoder = new TextEncoder();
+      let writer!: ReadableStreamDefaultController<Uint8Array>;
+      const upstream = new ReadableStream<Uint8Array>({ start(controller) { writer = controller; } });
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(upstream, {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const response = await postMealScan(new Request('http://localhost/api/ai/meal-scan', {
+          method: 'POST', headers: { Accept: 'application/x-ndjson' },
+          body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,fixture' }),
+        }));
+        expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ stream: true,
+          messages: [{ content: [{ type: 'text' }, { type: 'image_url' }] }],
+        });
+        const reader = response.body!.getReader();
+        const readEvent = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+        expect(await readEvent()).toEqual({ phase: 'waiting_for_ai' });
+        expect(await readEvent()).toEqual({ phase: 'provider_connected' });
+        const send = (content: string) => {
+          const frame = `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\r\n\r\n`;
+          writer.enqueue(encoder.encode(frame.slice(0, 8)));
+          writer.enqueue(encoder.encode(frame.slice(8)));
+        };
+        send('{"items":[');
+        expect(await readEvent()).toEqual({ phase: 'receiving_output', chunks: 1 });
+        send('{"name":"Pizza slice","grams":95,"per100g":{"calories":265,"protein":11,"carbs":32,"fat":10,"fiber":2}}]}');
+        writer.enqueue(encoder.encode('data: [DONE]\n\n'));
+        writer.close();
+        expect(await readEvent()).toEqual({ phase: 'preparing_review' });
+        expect(await readEvent()).toMatchObject({ status: 200, data: { items: [{ name: 'Pizza slice' }] } });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('falls back to a buffered photo reply when the provider explicitly rejects streaming', async () => {
+      vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
+      vi.stubEnv('AI_API_KEY', 'fixture-key');
+      vi.stubEnv('AI_MODEL', 'fixture-model');
+      const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        if (body.stream) return Response.json({ error: 'Streaming is not supported' }, { status: 400 });
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{
+          name: 'Pizza slice', grams: 95, per100g: { calories: 265, protein: 11, carbs: 32, fat: 10, fiber: 2 },
+        }] }) } }] });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const response = await postMealScan(new Request('http://localhost/api/ai/meal-scan', {
+          method: 'POST', headers: { Accept: 'application/x-ndjson' },
+          body: JSON.stringify({ imageDataUrl: 'data:image/jpeg;base64,fixture' }),
+        }));
+        const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+        expect(events).toEqual([
+          { phase: 'waiting_for_ai' }, { phase: 'buffered_response' }, { phase: 'preparing_review' },
+          expect.objectContaining({ status: 200 }),
+        ]);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('streams real progress before a slow provider finishes, then returns the review data', async () => {
       vi.stubEnv('AI_BASE_URL', 'https://api.openai.com/v1');
       vi.stubEnv('AI_API_KEY', 'fixture-key');
@@ -857,6 +925,7 @@ describe('Task 9: Route Handlers', () => {
         finish(Response.json({ choices: [{ message: { content: JSON.stringify({ items: [{
           name: 'Pizza slice', grams: 95, per100g: { calories: 265, protein: 11, carbs: 32, fat: 10, fiber: 2 },
         }] }) } }] }));
+        expect(JSON.parse(decoder.decode((await reader.read()).value))).toEqual({ phase: 'buffered_response' });
         expect(JSON.parse(decoder.decode((await reader.read()).value))).toEqual({ phase: 'preparing_review' });
         expect(JSON.parse(decoder.decode((await reader.read()).value))).toMatchObject({
           status: 200, data: { items: [{ name: 'Pizza slice', grams: 95 }] },

@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { readCompletionStream } from './completion-stream';
 import { classifyUpstream, logDiagnostic, transportCode } from '@/lib/server-diagnostics';
 
 async function observedProviderFetch(url: string, init: RequestInit, phase: 'ping' | 'completion', signal?: AbortSignal) {
@@ -192,6 +193,7 @@ export interface CallVisionOptions {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  onOutput?: (event: { kind: 'headers'; streaming: boolean } | { kind: 'chunk'; chunks: number }) => void;
 }
 
 export interface VisionCompletionResult {
@@ -474,11 +476,12 @@ async function executeCandidateCompletion(
 
   const modelFormatKey = `${endpoint}|${candidate.model}`;
 
-  const executeFetch = async (useJsonFormat: boolean) => {
+  const executeFetch = async (useJsonFormat: boolean, requestStreaming: boolean) => {
     const payload: Record<string, unknown> = {
       model: candidate.model,
       messages,
     };
+    if (requestStreaming) payload.stream = true;
     if (options?.temperature !== undefined) {
       payload.temperature = options.temperature;
     }
@@ -497,11 +500,19 @@ async function executeCandidateCompletion(
     }, 'completion', options?.signal);
   };
 
+  let requestStreaming = Boolean(options?.onOutput);
   const fetchWithRetry = async (useJsonFormat: boolean): Promise<Response> => {
     let attempt = 0;
     while (true) {
       try {
-        const response = await executeFetch(useJsonFormat);
+        const response = await executeFetch(useJsonFormat, requestStreaming);
+        if (requestStreaming && (response.status === 400 || response.status === 422)) {
+          const message = await response.clone().text().catch(() => '');
+          if (/\bstream(?:ing)?\b/i.test(message) && /not support|unsupported|not allowed|unrecognized|unknown (?:field|parameter)/i.test(message)) {
+            requestStreaming = false;
+            continue;
+          }
+        }
         // Retry inline on single-candidate setups or on the last remaining fallback candidate
         if (
           allowTransientRetry &&
@@ -563,13 +574,18 @@ async function executeCandidateCompletion(
     );
   }
 
-  const data = await res.json().catch(error => {
+  const onOutput = options?.onOutput;
+  const isStreaming = Boolean(onOutput && res.body && res.headers?.get('content-type')?.toLowerCase().startsWith('text/event-stream'));
+  const reportBodyError = (error: unknown): never => {
     const code = transportCode(error);
     const outcome = options?.signal?.aborted ? 'cancelled' : code === 'timeout' || code.endsWith('_TIMEOUT') ? 'timeout' : 'invalid_response';
     logDiagnostic('ai_provider', { phase: 'model_output', outcome, upstreamStatus: res.status, transportCode: code }, true);
     throw error;
-  });
-  const content = data?.choices?.[0]?.message?.content;
+  };
+  onOutput?.({ kind: 'headers', streaming: isStreaming });
+  const content = isStreaming && res.body && onOutput
+    ? await readCompletionStream(res.body, chunks => onOutput({ kind: 'chunk', chunks })).catch(reportBodyError)
+    : (await res.json().catch(reportBodyError))?.choices?.[0]?.message?.content;
 
   let textResult: string | null = null;
   if (typeof content === 'string') {

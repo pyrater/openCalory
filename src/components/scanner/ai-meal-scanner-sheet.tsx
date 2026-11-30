@@ -334,8 +334,17 @@ export function AiMealScannerSheet({
       const signal = AbortSignal.any([controller.signal, deadline.signal]);
       const timeoutId = setTimeout(() => deadline.abort(), CLIENT_SCAN_TIMEOUT_MS);
       const sending = trimmedImg ? 'Uploading photo…' : 'Sending meal description…';
-      const report = (phase: MealScanPhase) => {
-        if (!signal.aborted) setScanProgress(phase === 'waiting_for_ai' ? 'Waiting for AI response…' : 'Preparing meal review…');
+      const report = (phase: MealScanPhase, chunks?: number) => {
+        if (signal.aborted) return;
+        const labels: Record<MealScanPhase, string> = {
+          waiting_for_ai: trimmedImg ? 'Photo sent · waiting for AI service…' : 'Waiting for AI service…',
+          provider_connected: 'AI connected · waiting for first output…',
+          buffered_response: 'AI connected · waiting for the full reply…',
+          receiving_output: 'Receiving AI response…',
+          preparing_review: 'Preparing meal review…',
+        };
+        setScanProgress(phase === 'receiving_output' && chunks
+          ? `${labels[phase]} ${chunks} ${chunks === 1 ? 'chunk' : 'chunks'}` : labels[phase]);
       };
       const retry = async (headers: Headers | undefined, attempt: number) => {
         setScanProgress(`Retrying AI request (${attempt + 2}/${MAX_SCAN_RETRY_ATTEMPTS + 1})…`);

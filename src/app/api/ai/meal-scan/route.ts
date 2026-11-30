@@ -1,4 +1,4 @@
-import { observeApi } from '@/lib/server-diagnostics';
+import { logDiagnostic, observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas';
@@ -9,7 +9,7 @@ import { MEAL_SCAN_STREAM, MEAL_SCAN_TIMEOUT_MS, type MealScanPhase } from '@/li
 
 export const maxDuration = 70;
 
-async function postHandler(request: Request, progress?: (phase: MealScanPhase) => void, streamSignal?: AbortSignal) {
+async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
@@ -84,6 +84,12 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase) =
   // Bound the whole provider call, including retries and model failover.
   const deadline = AbortSignal.timeout(MEAL_SCAN_TIMEOUT_MS);
   const signal = AbortSignal.any([request.signal, deadline, ...(streamSignal ? [streamSignal] : [])]);
+  const progressState: { phase: MealScanPhase } = { phase: 'waiting_for_ai' };
+  let lastUpdate = -Infinity;
+  const report = (next: MealScanPhase, chunks?: number) => {
+    progressState.phase = next;
+    progress?.(next, chunks);
+  };
   try {
     const userContent = trimmedImage
       ? [
@@ -97,7 +103,7 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase) =
         ]
       : promptText;
 
-    progress?.('waiting_for_ai');
+    report('waiting_for_ai');
     const rawAiOutput = await callVisionChatCompletion(
       [
         {
@@ -110,19 +116,37 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase) =
         maxTokens: 3200,
         timeoutMs: MEAL_SCAN_TIMEOUT_MS,
         signal,
+        onOutput: progress ? event => {
+          if (event.kind === 'headers') {
+            lastUpdate = -Infinity;
+            report(event.streaming ? 'provider_connected' : 'buffered_response');
+          } else if (performance.now() - lastUpdate >= 500) {
+            lastUpdate = performance.now();
+            report('receiving_output', event.chunks);
+          }
+        } : undefined,
         // Do not share a provider request tied to another scan's cancellation.
         enableCache: false,
       }
     );
 
-    progress?.('preparing_review');
+    report('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealScanResponseSchema);
     const enrichedItems = await enrichMealItemsWithStaples(parsed.items);
     return NextResponse.json({ items: enrichedItems }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     if (deadline.aborted && !request.signal.aborted) {
+      const { phase } = progressState;
+      logDiagnostic('ai_provider', { phase: 'model_output', stage: `${trimmedImage ? 'photo' : 'text'}_${phase}`, outcome: 'timeout' }, true);
+      const error = phase === 'receiving_output'
+        ? 'The AI started replying but did not finish within 60 seconds.'
+        : phase === 'provider_connected' || phase === 'buffered_response'
+          ? 'The AI service connected but sent no usable meal response within 60 seconds.'
+          : trimmedImage
+            ? 'No reply to the photo within 60 seconds. The model may be slow, or the endpoint may not accept images. Check your AI settings or log the meal manually.'
+            : 'No reply from the AI service within 60 seconds.';
       return NextResponse.json(
-        { code: 'meal_scan_timeout', error: 'The AI provider took too long to scan this meal. Try again or log it manually.' },
+        { code: 'meal_scan_timeout', error },
         { status: 504, headers: NO_STORE_HEADERS }
       );
     }
@@ -155,7 +179,7 @@ export async function POST(request: Request): Promise<Response> {
       if (cancel.signal.aborted) return;
       controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
     };
-    void runScan(request, phase => {
+    void runScan(request, (phase, chunks) => {
       if (!controller) {
         const stream = new ReadableStream<Uint8Array>({
           start(writer) { controller = writer; },
@@ -167,7 +191,7 @@ export async function POST(request: Request): Promise<Response> {
           'X-Accel-Buffering': 'no',
         } }));
       }
-      send({ phase });
+      send({ phase, chunks });
     }, cancel.signal).then(async response => {
       if (!controller) return resolve(response);
       if (cancel.signal.aborted) return;

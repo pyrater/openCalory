@@ -2,7 +2,7 @@ import type { AiDraftItem } from '@/stores/logger-store';
 
 export const MEAL_SCAN_STREAM = 'application/x-ndjson';
 export const MEAL_SCAN_TIMEOUT_MS = 60_000;
-export type MealScanPhase = 'waiting_for_ai' | 'preparing_review';
+export type MealScanPhase = 'waiting_for_ai' | 'provider_connected' | 'buffered_response' | 'receiving_output' | 'preparing_review';
 
 interface MealScanResult {
   status: number;
@@ -11,7 +11,7 @@ interface MealScanResult {
 
 export async function readMealScanResult(
   response: Response,
-  onProgress: (phase: MealScanPhase) => void
+  onProgress: (phase: MealScanPhase, chunks?: number) => void
 ): Promise<MealScanResult> {
   if (!response.headers?.get('content-type')?.startsWith(MEAL_SCAN_STREAM) || !response.body) {
     return { status: response.status, data: await response.json().catch(() => ({})) ?? {} };
@@ -30,8 +30,8 @@ export async function readMealScanResult(
         const line = pending.slice(0, end);
         pending = pending.slice(end + 1);
         const event = JSON.parse(line);
-        if (event.phase === 'waiting_for_ai' || event.phase === 'preparing_review') {
-          onProgress(event.phase);
+        if (['waiting_for_ai', 'provider_connected', 'buffered_response', 'receiving_output', 'preparing_review'].includes(event.phase)) {
+          onProgress(event.phase, event.chunks);
         } else if (typeof event.status === 'number' && event.data) {
           return { status: event.status, data: event.data };
         }
