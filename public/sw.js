@@ -1,31 +1,29 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-const CACHE_NAME = 'opencalory-v5';
+const CACHE_NAME = 'opencalory-v6';
 
 const PRECACHE_ASSETS = [
-  '/',
-  '/log',
-  '/trends',
-  '/recipes',
-  '/settings',
+
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/data/catalog-manifest.json',
-  '/data/food-catalog.db.gz',
+  '/wasm/sqlite3.wasm',
+  '/wasm/catalog-worker.js',
 ];
 
-const CACHE_FIRST_DATA_PATHS = new Set([
-  '/data/food-catalog.db.gz',
-]);
-
-// Install: precache app shell and SQLite food catalog, immediately activate
+// Cache only a credential-free shell; OPFS stores the catalog itself.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) =>
         Promise.allSettled(
-          PRECACHE_ASSETS.map((url) => cache.add(url).catch(() => undefined))
+          [
+            ...PRECACHE_ASSETS.map((url) => cache.add(url)),
+            fetch(new URL('/', self.location.origin).href, { credentials: 'omit' }).then((response) => {
+              if (response.status === 200 && !response.redirected) return cache.put('/', response);
+            }),
+          ]
         )
       )
       .then(() => self.skipWaiting())
@@ -39,7 +37,7 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys.filter((key) => /^opencalory-v\d+$/.test(key) && key !== CACHE_NAME).map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -61,12 +59,10 @@ self.addEventListener('fetch', (event) => {
   }
 
 
-  // 1. /api/*, Web Workers, and WASM binaries: Network-only (never intercepted/cached by SW)
-  if (
-    url.pathname.startsWith('/api/') ||
-    event.request.destination === 'worker' ||
-    url.pathname.endsWith('.wasm')
-  ) {
+  if (event.request.headers?.get('RSC') === '1' || url.searchParams.has('_rsc')) return;
+
+  // APIs and the compressed archive are never written to Cache Storage.
+  if (url.pathname.startsWith('/api/') || url.pathname === '/data/food-catalog.db.gz') {
     event.respondWith(fetch(event.request));
     return;
   }
@@ -81,28 +77,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (event.request.headers?.get('RSC') === '1') return;
-
-  // 2. Offline food catalog binary (/data/food-catalog.db.gz): Cache-first
-  if (CACHE_FIRST_DATA_PATHS.has(url.pathname)) {
+  if (url.pathname === '/wasm/sqlite3.wasm' || url.pathname === '/wasm/catalog-worker.js') {
     event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cachedResponse = await cache.match(event.request);
         if (cachedResponse) {
           return cachedResponse;
         }
-        return fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        try {
+          const response = await fetch(event.request);
+          if (response.status === 200) {
+            await cache.put(event.request, response.clone()).catch(() => undefined);
           }
-          return networkResponse;
-        });
+          return response;
+        } catch (error) {
+          const fallback = await cache.match(url.pathname);
+          if (fallback) return fallback;
+          throw error;
+        }
       })
     );
     return;
   }
 
-  // 3. Static assets and pages: Stale-While-Revalidate
+  // Do not cache other workers/WASM or fetches that could return private HTML.
+  if (!['script', 'style', 'image', 'font', 'manifest'].includes(event.request.destination)) return;
+
+  // Public static resources: stale-while-revalidate.
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.match(event.request).then((cachedResponse) => {
@@ -113,12 +114,9 @@ self.addEventListener('fetch', (event) => {
             }
             return networkResponse;
           })
-          .catch(() => {
-            // Offline fallback: if navigation fails and page not cached, fallback to root
-            if (event.request.mode === 'navigate' && !cachedResponse) {
-              return cache.match('/');
-            }
-            return cachedResponse;
+          .catch((error) => {
+            if (cachedResponse) return cachedResponse;
+            throw error;
           });
 
         if (cachedResponse) {
