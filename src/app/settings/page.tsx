@@ -14,6 +14,7 @@ import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shor
 import { GarminSyncCard } from "@/components/settings/garmin-sync-card";
 import { ProfileSettingsCard } from "@/components/settings/profile-settings-card";
 import { LocalOnlyCard } from "@/components/settings/local-only-card";
+import { getActiveProfile } from "@/lib/auth/profile-client";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -30,6 +31,8 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsSectionTab>("targets");
   const { isLocalOnly } = useLocalOnlyConfig();
   const openOnboarding = useLoggerStore((s) => s.openOnboarding);
+  const targetsVisibility = activeTab === "targets" ? "block" : "hidden lg:block";
+  const accountAndTargetsVisibility = getActiveProfile() ? "block" : targetsVisibility;
 
   const handleBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
     triggerHaptic(8);
@@ -67,7 +70,6 @@ export default function SettingsPage() {
         </header>
         </StaggerItem>
 
-        <ProfileSettingsCard />
         <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}><LocalOnlyCard /></div>
 
         {/* Mobile & Tablet Segmented Section Switcher (eliminates 3.7x VH vertical scroll) */}
@@ -92,42 +94,41 @@ export default function SettingsPage() {
 
         {/* Responsive 12-Column Obsidian Bento Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start">
-          {/* Left Column: Goals & TDEE Calculator */}
-          <StaggerItem
-            className={`lg:col-span-7 space-y-4 sm:space-y-5 ${
-              activeTab === "targets" ? "block" : "hidden lg:block"
-            }`}
-          >
-            <button type="button" onClick={openOnboarding} className="tactile-press rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent">
+          {/* Left Column: Account and Goals */}
+          <StaggerItem className={`lg:col-span-7 space-y-4 sm:space-y-5 ${accountAndTargetsVisibility}`}>
+            <button type="button" onClick={openOnboarding} className={`tactile-press rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent ${targetsVisibility}`}>
               Guided nutrition setup
             </button>
-            <GoalsCalculatorForm />
+            <ProfileSettingsCard />
+            <div className={`${targetsVisibility} space-y-4 sm:space-y-5`}>
+              <GoalsCalculatorForm />
 
-            {/* Compact Principles Footer Disclosure (replaces two heavy manifesto cards) */}
-            <div className="rounded-2xl bg-surface-sub/45 border border-border/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-muted-foreground">
-              <div className="flex items-start gap-2 flex-1 min-w-0">
-                <ShieldCheck
-                  className="w-4 h-4 text-foreground/80 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong className="text-foreground font-semibold">
-                    Adherence-Neutral Analytics:
-                  </strong>{" "}
-                  Surplus intake stays neutral scientific telemetry—never red alerts.
-                </span>
-              </div>
-              <div className="flex items-start gap-2 flex-1 min-w-0 sm:border-l sm:border-border/50 sm:pl-3">
-                <Database
-                  className="w-4 h-4 text-foreground/80 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong className="text-foreground font-semibold">
-                    Offline Storage &amp; Privacy:
-                  </strong>{" "}
-                  100% stored on-device in IndexedDB with optional cloud sync.
-                </span>
+              {/* Compact Principles Footer Disclosure (replaces two heavy manifesto cards) */}
+              <div className="rounded-2xl bg-surface-sub/45 border border-border/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-muted-foreground">
+                <div className="flex items-start gap-2 flex-1 min-w-0">
+                  <ShieldCheck
+                    className="w-4 h-4 text-foreground/80 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="text-foreground font-semibold">
+                      Adherence-Neutral Analytics:
+                    </strong>{" "}
+                    Surplus intake stays neutral scientific telemetry—never red alerts.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2 flex-1 min-w-0 sm:border-l sm:border-border/50 sm:pl-3">
+                  <Database
+                    className="w-4 h-4 text-foreground/80 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="text-foreground font-semibold">
+                      Offline Storage &amp; Privacy:
+                    </strong>{" "}
+                    100% stored on-device in IndexedDB with optional cloud sync.
+                  </span>
+                </div>
               </div>
             </div>
           </StaggerItem>
