@@ -1,4 +1,5 @@
 import type { WorkoutSession, WorkoutSet } from '@/types/training';
+import type { Workout } from '@/lib/workouts/model';
 import { addDaysIso, startOfWeekIso } from './weekdays';
 import { sessionTitle } from './session-title';
 
@@ -21,13 +22,17 @@ export function activityLevel(sets: number): ActivityLevel {
   return 4;
 }
 
-/**
- * Agrupa por fecha las sesiones TERMINADAS con al menos una serie hecha.
- * Una sesión en curso no pinta el día hasta que se termina.
- */
+function strengthTotals(workout: Workout) {
+  const sets = workout.kind === 'strength' ? workout.sets ?? 0 : 0;
+  const volumeKg = workout.kind === 'strength' ? sets * (workout.reps ?? 0) * (workout.weightKg ?? 0) : 0;
+  return { sets, volumeKg };
+}
+
+/** Aggregate logged workouts and completed sessions with actual activity by local date. */
 export function buildDailyActivity(
-  sessions: WorkoutSession[],
-  sets: WorkoutSet[]
+  sessions: readonly WorkoutSession[],
+  sets: readonly WorkoutSet[],
+  workouts: readonly Workout[] = []
 ): Map<string, DayActivity> {
   const bySession = new Map<string, WorkoutSet[]>();
   for (const s of sets) {
@@ -38,15 +43,30 @@ export function buildDailyActivity(
   }
 
   const days = new Map<string, DayActivity>();
+  const add = (date: string, name: string, sets: number, volumeKg: number) => {
+    const day = days.get(date) ?? { date, sets: 0, volumeKg: 0, routines: [] };
+    day.sets += sets;
+    day.volumeKg += volumeKg;
+    day.routines.push(name);
+    days.set(date, day);
+  };
   for (const session of sessions) {
     if (session.status !== 'completed') continue;
     const done = bySession.get(session.id) ?? [];
-    if (done.length === 0) continue;
-    const day = days.get(session.date) ?? { date: session.date, sets: 0, volumeKg: 0, routines: [] };
-    day.sets += done.length;
-    day.volumeKg += done.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
-    day.routines.push(sessionTitle(session));
-    days.set(session.date, day);
+    const activities = session.activities ?? [];
+    if (done.length === 0 && activities.length === 0) continue;
+    let count = done.length;
+    let volumeKg = done.reduce((sum, s) => sum + (s.reps ?? 0) * (s.weightKg ?? 0), 0);
+    for (const item of activities) {
+      const totals = strengthTotals(item);
+      count += totals.sets;
+      volumeKg += totals.volumeKg;
+    }
+    add(session.date, sessionTitle(session), count, volumeKg);
+  }
+  for (const workout of workouts) {
+    const totals = strengthTotals(workout);
+    add(workout.date, workout.name, totals.sets, totals.volumeKg);
   }
   return days;
 }

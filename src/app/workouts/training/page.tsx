@@ -14,6 +14,9 @@ import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
 import { useExerciseNames } from "@/components/training/use-exercise-names";
 import { WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
+import { useWorkouts } from "@/components/workouts/use-workouts";
+import { WorkoutHistory, type HistoryEntry } from "@/components/workouts/workout-history";
+import type { ManualWorkout } from "@/lib/workouts/model";
 import { db } from "@/lib/training/training-db";
 import { FREE_SESSION_TITLE, sessionTitle } from "@/lib/training/session-title";
 import { computeVolumeKg, createRoutine, deleteSession, startSession } from "@/lib/training/repo";
@@ -45,6 +48,8 @@ function TrainingDashboard() {
     window.history.replaceState(null, "", search ? `?${search}` : window.location.pathname);
   };
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
+  const [workoutEditor, setWorkoutEditor] = useState<ManualWorkout | "new" | null>(null);
+  const workoutState = useWorkouts();
   const today = getTodayIsoDate();
   const todayKey = getWeekdayKey(today);
 
@@ -59,9 +64,21 @@ function TrainingDashboard() {
       db.workoutSessions
         .where("status")
         .equals("completed")
-        .toArray()
-        .then((list) => list.sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt)),
+        .toArray(),
     []
+  );
+
+  const entries = useMemo(() => {
+    const rows: HistoryEntry[] = [
+      ...(history ?? []).map((session) => ({ session, date: session.date })),
+      ...workoutState.workouts.map((workout) => ({ workout, date: workout.date })),
+    ];
+    return rows.sort((a, b) => b.date.localeCompare(a.date) || (b.session?.startedAt ?? 0) - (a.session?.startedAt ?? 0));
+  }, [history, workoutState.workouts]);
+
+  const workoutHistory = (rows: HistoryEntry[]) => (
+    <WorkoutHistory entries={rows} renderSession={(session) => <HistoryCard session={session} />}
+      onEdit={setWorkoutEditor} onDelete={workoutState.remove} />
   );
 
   const sortedRoutines = useMemo(
@@ -117,19 +134,19 @@ function TrainingDashboard() {
         </StaggerItem>
 
         {tab !== "routines" && (
-          <WorkoutActivityLog showHistory={tab === "history"} onSaved={() => setTab("history")}>
-            {tab === "history" && (
-              <section className="space-y-3" aria-labelledby="session-history-heading">
-                <h2 id="session-history-heading" className="text-base font-bold">Session history</h2>
-                {history === undefined ? (
-                  <p className="text-sm text-muted-foreground">Loading completed sessions…</p>
-                ) : history.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Completed sessions will appear here.</p>
-                ) : history.map((s) => <HistoryCard key={s.id} session={s} />)}
-              </section>
-            )}
-          </WorkoutActivityLog>
+          <WorkoutActivityLog state={workoutState} editor={workoutEditor} setEditor={setWorkoutEditor} onSaved={() => setTab("history")} />
         )}
+        {tab === "history" && (
+          <section className="space-y-3" aria-labelledby="workout-history-heading">
+            <h2 id="workout-history-heading" className="text-base font-bold">Workout history</h2>
+            {entries.length > 0 ? workoutHistory(entries) : (
+              <p className="text-sm text-muted-foreground">
+                {history === undefined || workoutState.loading ? "Loading workouts…" : "Logged workouts, Garmin activities, and completed sessions will appear here."}
+              </p>
+            )}
+          </section>
+        )}
+        {tab === "today" && <TrainingHeatmap sessions={history} workouts={workoutState.workouts} />}
         {tab === "today" && (
           <StaggerItem className="space-y-4">
             {activeSession && (
@@ -207,22 +224,15 @@ function TrainingDashboard() {
               </ul>
             </section>
 
-            {(history ?? []).length > 0 && (
-              <section className={cardClass}>
+            {entries.length > 0 && (
+              <section className="space-y-2" aria-labelledby="recent-sessions-heading">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Recent sessions</h2>
+                  <h2 id="recent-sessions-heading" className="text-base font-bold">Recent sessions</h2>
                   <button type="button" onClick={() => setTab("history")} className="touch-target text-xs font-semibold underline underline-offset-2">
                     View history
                   </button>
                 </div>
-                <ul className="mt-2 space-y-1.5">
-                  {(history ?? []).slice(0, 3).map((s) => (
-                    <li key={s.id} className="flex justify-between text-sm">
-                      <span className="truncate">{sessionTitle(s)}</span>
-                      <span className="text-muted-foreground text-xs shrink-0">{formatShortDateEs(s.date)}</span>
-                    </li>
-                  ))}
-                </ul>
+                {workoutHistory(entries.slice(0, 3))}
               </section>
             )}
           </StaggerItem>
@@ -254,8 +264,6 @@ function TrainingDashboard() {
           </StaggerItem>
         )}
 
-
-        {tab !== "history" && <TrainingHeatmap />}
       </PageStagger>
 
       <RoutineEditorSheet routineId={editingRoutineId} onClose={() => setEditingRoutineId(null)} />

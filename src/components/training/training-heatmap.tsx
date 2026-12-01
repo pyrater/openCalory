@@ -14,6 +14,8 @@ import {
 import { formatShortDateEs } from "@/lib/training/weekdays";
 import { getTodayIsoDate } from "@/stores/logger-store";
 import { triggerHaptic } from "@/lib/motion";
+import type { Workout } from "@/lib/workouts/model";
+import type { WorkoutSession } from "@/types/training";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -27,19 +29,17 @@ const LEVEL_COLOR: Record<ActivityLevel, string> = {
 
 const CELL = "w-3 h-3 rounded-[3px]";
 
-/**
- * Calendario anual de entrenos (estilo gráfico de contribuciones): un cuadrado
- * por día, más intenso cuantas más sets. Se actualiza solo al terminar una session.
- */
-export function TrainingHeatmap() {
+/** One square per training day; recorded strength sets raise the intensity. */
+export function TrainingHeatmap({ sessions, workouts }: {
+  sessions: readonly WorkoutSession[] | undefined;
+  workouts: readonly Workout[];
+}) {
   const today = getTodayIsoDate();
   const [selected, setSelected] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const activity = useLiveQuery(async () => {
-    const [sessions, sets] = await Promise.all([db.workoutSessions.toArray(), db.workoutSets.toArray()]);
-    return buildDailyActivity(sessions, sets);
-  }, []);
+  const sets = useLiveQuery(() => db.workoutSets.toArray(), []);
+  const activity = useMemo(() => sessions && sets && buildDailyActivity(sessions, sets, workouts), [sessions, sets, workouts]);
 
   const grid = useMemo(() => buildYearGrid(today), [today]);
   const stats = useMemo(() => computeActivityStats(activity ?? new Map(), today), [activity, today]);
@@ -89,7 +89,7 @@ export function TrainingHeatmap() {
                   {week.map((date, d) => {
                     if (!date) return <span key={d} className={CELL} aria-hidden="true" />;
                     const day = activity.get(date);
-                    const level = activityLevel(day?.sets ?? 0);
+                    const level = activityLevel(day ? Math.max(1, day.sets) : 0);
                     const outline = date === today ? "ring-1 ring-foreground/60" : date === selected ? "ring-1 ring-foreground" : "";
                     if (!day) {
                       return <span key={d} className={`${CELL} ${outline}`} style={{ background: LEVEL_COLOR[0] }} aria-hidden="true" />;
@@ -99,7 +99,7 @@ export function TrainingHeatmap() {
                         key={d}
                         type="button"
                         data-level={level}
-                        aria-label={`${formatShortDateEs(date)}: ${day.sets} sets`}
+                        aria-label={`${formatShortDateEs(date)}: ${day.sets ? `${day.sets} ${day.sets === 1 ? "set" : "sets"}` : "Workout logged"}`}
                         aria-pressed={selected === date}
                         onClick={() => {
                           triggerHaptic(6);
@@ -132,12 +132,13 @@ export function TrainingHeatmap() {
 
       {detail ? (
         <p className="text-xs text-foreground bg-surface-sub rounded-xl px-3 py-2" aria-live="polite">
-          <strong>{formatShortDateEs(detail.date)}</strong> · {detail.routines.join(", ")} · {detail.sets} sets ·{" "}
-          {Math.round(detail.volumeKg).toLocaleString("en-US")} kg
+          <strong>{formatShortDateEs(detail.date)}</strong> · {detail.routines.join(", ")}
+          {detail.sets > 0 && ` · ${detail.sets} ${detail.sets === 1 ? "set" : "sets"}`}
+          {detail.volumeKg > 0 && ` · ${Math.round(detail.volumeKg).toLocaleString("en-US")} kg`}
         </p>
       ) : (
         stats.daysTrained === 0 && (
-          <p className="text-xs text-muted-foreground">Finish your first session to fill in your first square.</p>
+          <p className="text-xs text-muted-foreground">Log a workout or finish a session to fill your first square.</p>
         )
       )}
     </section>

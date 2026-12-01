@@ -1,13 +1,24 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { db } from '@/lib/db/opencalory-db';
-import type { Workout } from '@/lib/workouts/model';
+import type { ManualWorkout, Workout } from '@/lib/workouts/model';
 import { WorkoutActivityLog } from '../workout-activity-log';
+import { WorkoutHistory } from '../workout-history';
 
 const { save, workouts } = vi.hoisted(() => ({ save: vi.fn(), workouts: [] as Workout[] }));
-vi.mock('@/components/workouts/use-workouts', () => ({ useWorkouts: () => ({ workouts, save }) }));
+const remove = vi.fn();
+
+function LogAndHistory() {
+  const [editor, setEditor] = useState<ManualWorkout | 'new' | null>(null);
+  const state = { workouts, save, remove, garminConnected: false, loading: false, busy: false, error: '', importGarmin: vi.fn(), setError: vi.fn() };
+  return <>
+    <WorkoutActivityLog state={state} editor={editor} setEditor={setEditor} />
+    <WorkoutHistory entries={workouts.map(workout => ({ workout, date: workout.date }))} renderSession={() => null} onEdit={setEditor} onDelete={remove} />
+  </>;
+}
 function openLog() {
-  render(<WorkoutActivityLog showHistory />);
+  render(<LogAndHistory />);
   fireEvent.click(screen.getByRole('button', { name: 'Log a workout' }));
 }
 
@@ -84,9 +95,12 @@ it('keeps a legacy label and recorded calories on edit and leaves Garmin read-on
     { id: 'old', kind: 'cardio', name: 'Neighborhood loop', source: 'manual', date: '2026-10-04', durationMinutes: 30, calories: 220 },
     { id: 'garmin-example', kind: 'strength', name: 'Garmin lift', source: 'garmin', date: '2026-10-04', durationMinutes: 45, calories: 290 },
   );
-  render(<WorkoutActivityLog showHistory />);
+  render(<LogAndHistory />);
+  expect(screen.queryByText(/290 kcal recorded/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Garmin lift/ }));
   expect(screen.getByText(/290 kcal recorded/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Edit Garmin lift' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Neighborhood loop/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Edit Neighborhood loop' }));
   expect(activity()).toHaveDisplayValue('Neighborhood loop (saved entry)');
   expect(calories()).toHaveValue(220);
