@@ -241,7 +241,7 @@ async function openCatalogPayloadStream(
     throw err;
   }
 
-  let firstTwo = new Uint8Array(Math.min(2, initialBytes));
+  const firstTwo = new Uint8Array(Math.min(2, initialBytes));
   let copied = 0;
   for (const chunk of initialChunks) {
     const take = Math.min(2 - copied, chunk.byteLength);
@@ -301,7 +301,9 @@ async function openCatalogPayloadStream(
     throw new Error('DecompressionStream is unavailable in this browser');
   }
 
-  return replayStream.pipeThrough(new DecompressionStream('gzip'));
+  return replayStream.pipeThrough(
+    new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>
+  );
 }
 
 /**

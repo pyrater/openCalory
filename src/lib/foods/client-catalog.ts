@@ -147,7 +147,9 @@ async function readCachedManifestFromOpfs(
 function createDefaultBrowserWorker(): WorkerLike {
   // Load the prebundled module directly; the Next worker bootstrap can stall
   // before the catalog worker registers its message handler.
-  return new Worker('/wasm/catalog-worker.js', { type: 'module' }) as unknown as WorkerLike;
+  const hash = process.env.NEXT_PUBLIC_CATALOG_WORKER_HASH;
+  const url = hash ? `/wasm/catalog-worker.js?v=${encodeURIComponent(hash)}` : '/wasm/catalog-worker.js';
+  return new Worker(url, { type: 'module' }) as unknown as WorkerLike;
 }
 
 export function createClientCatalogController(
