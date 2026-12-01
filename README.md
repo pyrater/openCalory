@@ -31,6 +31,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Latest changes (unreleased)
 
+- **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
 - **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
 
 ### Upstream commit tracker
@@ -161,11 +162,13 @@ Inventory and plans stay in this browser for the active profile; they are not sy
 
 ### Meal Breakdown
 
-Use **Meal category** in Food Search or Quick Add to choose **Breakfast**, **Lunch**, **Dinner**, or **Snack**. You can also tap **+** next to a meal in **Logged Entries** to preselect it.
+The popup layout and **Auto** label below describe unreleased changes.
 
-If you leave the category on **Auto (by time)**, new foods go to Breakfast (05:00–08:59), Lunch (11:00–13:59), Dinner (17:00–20:59), or Snack (all other times) based on your device’s local time when you save. This does not change the selected log date or reclassify existing entries.
+In Add Food (**Search Foods**), Quick Add, and Edit Food, **Log date** and **Meal category** sit side by side at the top. Pick the date and choose **Auto**, **Breakfast**, **Lunch**, **Dinner**, or **Snack**. Tapping **+** next to a meal in **Logged Entries** preselects that category.
 
-The **Dashboard** and **Food Log** show the foods and calorie subtotal for each meal on the selected day. To move a food, open the entry and choose **Edit → Meal category**. Unassigned foods still count toward the daily total.
+**Auto** uses your device’s local time when you save: **Breakfast** (05:00–08:59), **Lunch** (11:00–13:59), **Dinner** (17:00–20:59), or **Snack** (all other times). The selected log date stays the same, even when you log for another day. A manually chosen category always takes precedence.
+
+The **Dashboard** and **Food Log** show the foods and calorie subtotal for each meal on the selected day. To move an existing entry, open it, tap **Edit**, change the date or category, and tap **Save Changes**. Older unassigned entries still count toward the daily total and are not automatically reclassified unless you save them with **Auto**.
 
 #### Share a meal or food
 
