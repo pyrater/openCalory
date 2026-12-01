@@ -12,25 +12,19 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 
 ## What this fork adds
 
-`pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). Here are the main differences in this fork:
+`pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). The table below covers what still sets the fork apart.
+
+Offline food search, Timeline / Meals, guided setup, Local-Only mode, metric and imperial units, live AI progress, and two-way Apple Health Shortcut sync are shared. See [Features](#features) and the [upstream commit tracker](#upstream-commit-tracker).
 
 | Area | What's different |
 | --- | --- |
-| **Multi-user household profiles** | One self-hosted server can serve multiple people. Each profile has its own unlock key, browser store, server SQLite database and sync state. The original diary stays with the owner, and everyone shares the food catalog. See the [household setup guide](docs/household-profiles.md). |
-| **Optional TOTP two-factor login** | Each household profile can enable authenticator-app verification. Sign-in then requires the profile unlock key and a six-digit authenticator code or a single-use recovery code. See [two-step verification](docs/household-profiles.md#optional-two-step-verification). |
-| **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
-| **Workout logging** | Log cardio and strength workouts, estimate calories burned, and [edit completed workouts](#edit-a-completed-workout). Garmin Connect imports appear in the same history and are read-only. See [Workout Logging](#workout-logging). |
-| **Meal logging** | Assign a meal category when adding, backdating, or editing an entry. On Food Log, share a whole meal from its group heading. See [Meal Breakdown](#meal-breakdown). |
-| **Nutrition report** | Preview daily calories, macros, and selected nutrients over a date range, then download a PDF generated in your browser. See [Nutrition Report](#nutrition-report). |
-| **Meal sharing** | Send a link to a whole meal, one food, or selected foods. The recipient previews the portions and nutrition and can copy them into their own Food Log. See [Share a meal or food](#share-a-meal-or-food). |
-| **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
-| **Meal Prep** | Manage recipes, custom foods, and your pantry from one menu. The pantry and AI meal planner were **Adapted from NachoFit**. See [Meal Prep](#meal-prep). |
-| **Local diary sync protection · Adapted from NachoFit** | Keep browser data and pending changes when the server reports that persistent storage is not configured. [Source](https://github.com/rnachoc/NachoFit/commit/31e1288). |
-| **Apple Health for households** | Use a separate, revocable Shortcut key for each profile. In household mode, imports require that profile’s key; the global key cannot write weigh-ins. See [Apple Health iOS Shortcut Sync](#apple-health-ios-shortcut-sync). |
-| **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
-| **Live AI progress** | Meal scans and Meal Ideas show when the app is waiting for the AI and count real response chunks when the provider streams. Timeout messages distinguish no initial output from a reply that stalled. |
-| **Docker images and diagnostics** | GitHub Actions smoke-tests the Docker image before publishing it to `ghcr.io/pyrater/opencalory`, tagged by commit and as `main`. The container also writes structured diagnostics for AI, Garmin and selected server requests to Docker logs and a rotating file. See [server diagnostics](docs/server-diagnostics.md). |
-| **Bug fixes** | Fixed offline food catalog worker startup, incorrect weight handling in the goals calculator, garbled UI punctuation, and sign-in behind a configured HTTPS reverse proxy. Garmin imports also handle weigh-ins that have a local date but no GMT timestamp. |
+| **Household profiles and two-step verification** | Share one server without sharing diaries. Each person has a separate browser store, server database, and sync state, with optional [authenticator-app verification](docs/household-profiles.md#optional-two-step-verification). The food catalog is shared. See the [household setup guide](docs/household-profiles.md). |
+| **Garmin Connect** | Import [Garmin Index weigh-ins](docs/garmin-scale.md) through the official Garmin Personal API, without a companion app. Garmin activity imports appear as read-only entries in [Workout History](#workout-logging). |
+| **Workout and strength tracking** | Log cardio and strength workouts, estimate calories burned, and [edit completed workouts](#edit-a-completed-workout). [Set tracking, routines, personal records, and consistency charts](#strength-training) were adapted from NachoFit. |
+| **Meal sharing** | [Share one food, a whole meal, or selected entries](#share-a-meal-or-food) by link. Recipients preview the portions and nutrition before copying entries into their own diary. |
+| **Pantry and AI meal planning** | Track pantry and fridge inventory and use it to plan meals. [Adapted from NachoFit](#pantry-and-ai-meal-planning). |
+| **Nutrition PDF reports** | Preview calories, macros, and selected nutrients over a date range, then [download a PDF](#nutrition-report) generated in your browser. |
+| **Apple Health for households** | The fork extends [Apple Health Shortcut sync](#apple-health-ios-shortcut-sync) with a revocable key per profile. Household imports require that profile’s key; the global key cannot write weigh-ins. |
 
 Household profiles require a self-hosted Node.js server with persistent local SQLite and HTTPS in production. The Vercel badge below still deploys the upstream project.
 
