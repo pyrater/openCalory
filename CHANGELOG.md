@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## main - 2026-12-01
+## v0.3.0 - 2026-12-01
 
 ### Added
 - **Timeline / Meals** views on Home and Food Log, with a shared browser preference, calorie subtotals by meal, and existing Food Log sharing in Meals view.
@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apple Health weigh-in import through iOS Shortcuts. In household mode it requires a profile-specific Shortcut key. Repeat imports for the same date update that day’s Apple Health entry without replacing Garmin or manual readings.
 
 ### Fixed
+- AI Meal Scan and Meal Ideas preserve plain-text gateway errors and keep streaming when a provider's compatibility error only rejects the JSON response format.
 - The offline catalog worker now bundles separately and is verified at build time. It supports Safari's OPFS sync handles, handles already-decompressed downloads, and can reopen a downloaded catalog without an internet connection.
 - Stalled catalog workers release their storage handles, and Settings offers **Retry Offline Sync**. A server catalog error no longer prevents search from trying online providers.
 
 ### Changed
+- Streaming AI requests use a shared 55-second maximum duration across provider selection, retries, and buffered fallback, in addition to first-output and stalled-reply checks.
 - The bundled catalog downloads from a versioned static URL on the same host. Custom `FOOD_CATALOG_DIR` catalogs still download through the API. The manifest route no longer loads the database client.
 - The service worker caches the worker and SQLite WASM, not the duplicate catalog archive or authenticated responses.
 - Apple Health exports skip readings imported from Apple Health to avoid sending them back.

@@ -1,6 +1,6 @@
 import { logDiagnostic, observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
-import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
+import { getServerAiConfig, callVisionChatCompletion, AiServiceError, AiStreamDeadlineError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas';
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
@@ -145,7 +145,9 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     }
     if (err instanceof AiServiceError) {
       return NextResponse.json(
-        { error: err.message },
+        err instanceof AiStreamDeadlineError
+          ? { code: 'meal_scan_timeout', reason: 'hard_cap', error: err.message }
+          : { error: err.message },
         { status: err.status, headers: NO_STORE_HEADERS }
       );
     }

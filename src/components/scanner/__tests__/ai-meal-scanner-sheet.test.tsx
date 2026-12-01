@@ -251,24 +251,20 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('/api/ai/meal-scan')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            items: [
-              {
-                name: 'Grilled Salmon',
-                grams: 180,
-                per100g: { calories: 208, protein: 22, carbs: 0, fat: 13, fiber: 0 },
-              },
-              {
-                name: 'Asparagus',
-                grams: 100,
-                per100g: { calories: 20, protein: 2.2, carbs: 3.9, fat: 0.1, fiber: 2.1 },
-              },
-            ],
-          }),
-        } as Response;
+        return Response.json({
+        items: [
+          {
+            name: 'Grilled Salmon',
+            grams: 180,
+            per100g: { calories: 208, protein: 22, carbs: 0, fat: 13, fiber: 0 },
+          },
+          {
+            name: 'Asparagus',
+            grams: 100,
+            per100g: { calories: 20, protein: 2.2, carbs: 3.9, fat: 0.1, fiber: 2.1 },
+          },
+        ],
+        });
       }
       return { ok: false, status: 404 } as Response;
     });
@@ -342,11 +338,9 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
       return originalCreateElement(tagName);
     });
 
-    vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({ error: 'AI service unavailable. Please try again.' }),
-    } as Response);
+    vi.spyOn(global, 'fetch').mockImplementation(async () =>
+      Response.json({ error: 'AI service unavailable. Please try again.' }, { status: 503 })
+    );
 
     render(<AiMealScannerSheet open date="2026-11-14" mealSlot="dinner" onClose={() => {}} />);
 
@@ -715,42 +709,38 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('/api/ai/meal-scan')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            items: [
-              {
-                name: 'Boiled Eggs',
-                grams: 100,
-                per100g: { calories: 155, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0 },
-                microsPer100g: {
-                  sodiumMg: 124,
-                  sugarG: 1.1,
-                  saturatedFatG: 3.3,
-                  cholesterolMg: 373,
-                },
-              },
-              {
-                name: 'White Rice',
-                grams: 150,
-                per100g: { calories: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 },
-                microsPer100g: {
-                  sugarG: 0.1,
-                  saturatedFatG: 0.1,
-                },
-              },
-              {
-                name: 'Black Coffee',
-                grams: 240,
-                per100g: { calories: 2, protein: 0.2, carbs: 0, fat: 0, fiber: 0 },
-                microsPer100g: {
-                  caffeineMg: 40,
-                },
-              },
-            ],
-          }),
-        } as Response;
+        return Response.json({
+        items: [
+          {
+            name: 'Boiled Eggs',
+            grams: 100,
+            per100g: { calories: 155, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0 },
+            microsPer100g: {
+              sodiumMg: 124,
+              sugarG: 1.1,
+              saturatedFatG: 3.3,
+              cholesterolMg: 373,
+            },
+          },
+          {
+            name: 'White Rice',
+            grams: 150,
+            per100g: { calories: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 },
+            microsPer100g: {
+              sugarG: 0.1,
+              saturatedFatG: 0.1,
+            },
+          },
+          {
+            name: 'Black Coffee',
+            grams: 240,
+            per100g: { calories: 2, protein: 0.2, carbs: 0, fat: 0, fiber: 0 },
+            microsPer100g: {
+              caffeineMg: 40,
+            },
+          },
+        ],
+        });
       }
       return { ok: false, status: 404 } as Response;
     });
@@ -850,11 +840,9 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
 
   // 15. Task 11: 401 Unauthorized handling with inline SyncUnlockCard
   test('renders inline SyncUnlockCard on 401 from /api/ai/meal-scan or /api/ai/refine without losing user input', async () => {
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 401,
-      json: async () => ({ error: 'Unauthorized', authRequired: true }),
-    } as Response);
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      Response.json({ error: 'Unauthorized', authRequired: true }, { status: 401 })
+    );
 
     render(<AiMealScannerSheet open date="2026-11-14" mealSlot="lunch" onClose={() => {}} />);
 
@@ -916,29 +904,21 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
       if (url.includes('/api/ai/meal-scan')) {
         attempts += 1;
         if (attempts === 1) {
-          return {
-            ok: false,
-            status: 429,
-            json: async () => ({ error: 'Rate limit exceeded' }),
-          } as Response;
+          return Response.json({ error: 'Rate limit exceeded' }, { status: 429 });
         }
         if (attempts === 2) {
           throw new Error('Network timeout');
         }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            items: [
-              {
-                name: 'Grilled Chicken',
-                grams: 150,
-                per100g: { calories: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0 },
-                microsPer100g: { sodiumMg: 74, potassiumMg: 256 },
-              },
-            ],
-          }),
-        } as Response;
+        return Response.json({
+        items: [
+          {
+            name: 'Grilled Chicken',
+            grams: 150,
+            per100g: { calories: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0 },
+            microsPer100g: { sodiumMg: 74, potassiumMg: 256 },
+          },
+        ],
+        });
       }
       return { ok: false, status: 404 } as Response;
     });
@@ -959,11 +939,9 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
   });
 
   test('caps retries at 3 total attempts on persistent 429 quota errors and does not retry 400 errors', async () => {
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
-      ok: false,
-      status: 429,
-      json: async () => ({ error: 'Quota exceeded' }),
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async () =>
+      Response.json({ error: 'Quota exceeded' }, { status: 429 })
+    );
 
     render(<AiMealScannerSheet open date="2026-11-14" mealSlot="lunch" onClose={() => {}} />);
     fireEvent.click(screen.getByRole('tab', { name: /describe meal/i }));
@@ -979,11 +957,7 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(3);
 
     fetchSpy.mockClear();
-    fetchSpy.mockResolvedValue({
-      ok: false,
-      status: 400,
-      json: async () => ({ error: 'Invalid input' }),
-    } as Response);
+    fetchSpy.mockResolvedValue(Response.json({ error: 'Invalid input' }, { status: 400 }));
 
     fireEvent.click(screen.getByRole('button', { name: /analyze meal/i }));
     await waitFor(() => {

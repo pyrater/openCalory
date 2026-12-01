@@ -874,38 +874,44 @@ describe('Task 9: Route Handlers', () => {
             return;
           }
           const result = response.text().then(text => text.trim().split('\n').map(line => JSON.parse(line)));
-          await vi.advanceTimersByTimeAsync(scenario === 'complete' ? 90_000 : 30_000);
+          await vi.advanceTimersByTimeAsync(scenario === 'idle' ? 5_000 : 30_000);
           expect(upstreamSignal?.aborted).toBe(false);
           if (scenario === 'first-output') {
             send('  ');
-            await vi.advanceTimersByTimeAsync(90_000);
-            expect((await result).at(-1)).toMatchObject({ status: 504, data: { reason: 'first_output' } });
+            await vi.advanceTimersByTimeAsync(24_999);
+            expect(upstreamSignal?.aborted).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+            expect((await result).at(-1)).toMatchObject({ status: 504, data: { code: 'meal_scan_timeout', reason: 'hard_cap' } });
             return;
           }
           send('{"items":[{"name":"Pizza slice');
-          await vi.advanceTimersByTimeAsync(40_000);
           if (scenario === 'long-active') {
-            for (let i = 0; i < 7; i++) {
-              expect(upstreamSignal?.aborted).toBe(false);
-              send(' x');
-              await vi.advanceTimersByTimeAsync(40_000);
-            }
+            await vi.advanceTimersByTimeAsync(20_000);
+            send(' x');
+            await vi.advanceTimersByTimeAsync(4_999);
             expect(upstreamSignal?.aborted).toBe(false);
-          }
-          if (scenario === 'complete' || scenario === 'long-active') {
+            await vi.advanceTimersByTimeAsync(1);
+          } else if (scenario === 'complete') {
+            await vi.advanceTimersByTimeAsync(20_000);
             send('","grams":95,"per100g":{"calories":265,"protein":11,"carbs":32,"fat":10,"fiber":2}}]}');
             writer.enqueue(encoder.encode('data: [DONE]\n\n'));
             writer.close();
           } else {
+            await vi.advanceTimersByTimeAsync(40_000);
             send('  '); // Whitespace isn't progress and must not reset the idle timer.
             await vi.advanceTimersByTimeAsync(5_000);
           }
           const events = await result;
           expect(events).toContainEqual({ heartbeat: true });
           expect(events).toContainEqual({ phase: 'receiving_output', chunks: 1 });
-          expect(events.at(-1)).toMatchObject(scenario === 'idle'
-            ? { status: 504, data: { code: 'meal_scan_timeout', reason: 'idle' } }
-            : { status: 200, data: { items: [{ name: expect.stringMatching(/^Pizza slice/) }] } });
+          if (scenario === 'complete') {
+            expect(events.at(-1)).toMatchObject({ status: 200, data: { items: [{ name: expect.stringMatching(/^Pizza slice/) }] } });
+          } else {
+            expect(upstreamSignal?.aborted).toBe(true);
+            expect(events.at(-1)).toMatchObject(scenario === 'idle'
+              ? { status: 504, data: { code: 'meal_scan_timeout', reason: 'idle' } }
+              : { status: 504, data: { code: 'meal_scan_timeout', reason: 'hard_cap' } });
+          }
         } finally {
           timeout.mockRestore();
           vi.useRealTimers();

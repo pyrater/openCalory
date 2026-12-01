@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { readCompletionStream } from './completion-stream';
+import { AI_STREAM_HARD_CAP_MS } from './meal-scan-progress';
 import { classifyUpstream, logDiagnostic, transportCode } from '@/lib/server-diagnostics';
 
 async function observedProviderFetch(url: string, init: RequestInit, phase: 'ping' | 'completion', signal?: AbortSignal) {
@@ -66,6 +67,13 @@ export class AiServiceError extends Error {
     super(message);
     this.name = 'AiServiceError';
     this.status = status;
+  }
+}
+
+export class AiStreamDeadlineError extends AiServiceError {
+  constructor() {
+    super(`AI streaming request exceeded its time limit of ${AI_STREAM_HARD_CAP_MS / 1000} seconds. Please retry.`, 504);
+    this.name = 'AiStreamDeadlineError';
   }
 }
 
@@ -478,6 +486,7 @@ async function executeCandidateCompletion(
   const modelFormatKey = `${endpoint}|${candidate.model}`;
 
   const executeFetch = async (useJsonFormat: boolean, requestStreaming: boolean) => {
+    options?.signal?.throwIfAborted();
     const payload: Record<string, unknown> = {
       model: candidate.model,
       messages,
@@ -509,9 +518,14 @@ async function executeCandidateCompletion(
     while (true) {
       try {
         const response = await executeFetch(useJsonFormat, requestStreaming);
+        options?.signal?.throwIfAborted();
         if (requestStreaming && (response.status === 400 || response.status === 422)) {
           const message = await response.clone().text().catch(() => '');
-          if (/\bstream(?:ing)?\b/i.test(message) && /not support|unsupported|not allowed|unrecognized|unknown (?:field|parameter)/i.test(message)) {
+          if (
+            !/(?<![\w-])(?:response_format|json_object)(?![\w-])/i.test(message) &&
+            /(?<![\w-])stream(?:ing)?(?![\w-])/i.test(message) &&
+            /not support|unsupported|not allowed|unrecognized|unknown (?:field|parameter)/i.test(message)
+          ) {
             requestStreaming = false;
             continue;
           }
@@ -577,6 +591,7 @@ async function executeCandidateCompletion(
     );
   }
 
+  options?.signal?.throwIfAborted();
   const onOutput = options?.onOutput;
   const isStreaming = Boolean(onOutput && res.body && res.headers?.get('content-type')?.toLowerCase().startsWith('text/event-stream'));
   const reportBodyError = (error: unknown): never => {
@@ -587,7 +602,10 @@ async function executeCandidateCompletion(
   };
   onOutput?.({ kind: 'headers', streaming: isStreaming });
   const content = isStreaming && res.body && onOutput
-    ? await readCompletionStream(res.body, chunks => onOutput({ kind: 'chunk', chunks })).catch(reportBodyError)
+    ? await readCompletionStream(res.body, chunks => {
+        options?.signal?.throwIfAborted();
+        onOutput({ kind: 'chunk', chunks });
+      }).catch(reportBodyError)
     : (await res.json().catch(reportBodyError))?.choices?.[0]?.message?.content;
 
   let textResult: string | null = null;
@@ -613,6 +631,32 @@ async function executeCandidateCompletion(
  * to pick the highest-priority healthy candidate and falls back automatically on errors.
  */
 export async function callVisionChatCompletionWithMeta(
+  messages: unknown[],
+  options?: CallVisionOptions
+): Promise<VisionCompletionResult> {
+  if (!options?.onOutput) return runVisionCompletion(messages, options);
+
+  // Keep one budget through provider selection, retries, and buffered fallback.
+  const deadline = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hardCap = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new AiStreamDeadlineError();
+      logDiagnostic('ai_provider', { phase: 'model_output', stage: 'stream_hard_cap', outcome: 'timeout' }, true);
+      reject(error);
+      deadline.abort(error);
+    }, AI_STREAM_HARD_CAP_MS);
+  });
+
+  try {
+    return await Promise.race([runVisionCompletion(messages, { ...options, signal }), hardCap]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runVisionCompletion(
   messages: unknown[],
   options?: CallVisionOptions
 ): Promise<VisionCompletionResult> {

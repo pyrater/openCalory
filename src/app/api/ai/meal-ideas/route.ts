@@ -7,6 +7,7 @@ import {
   getServerAiConfig,
   callVisionChatCompletion,
   AiServiceError,
+  AiStreamDeadlineError,
 } from '@/lib/ai/openai-compat';
 import {
   parseAiJsonResponse,
@@ -188,7 +189,9 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     }
     if (err instanceof AiServiceError) {
       return NextResponse.json(
-        { error: err.message },
+        err instanceof AiStreamDeadlineError
+          ? { code: 'meal_ideas_timeout', reason: 'hard_cap', error: err.message }
+          : { error: err.message },
         { status: err.status, headers: NO_STORE_HEADERS }
       );
     }

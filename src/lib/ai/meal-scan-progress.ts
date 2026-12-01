@@ -4,6 +4,7 @@ export const MEAL_SCAN_STREAM = 'application/x-ndjson';
 export const MEAL_SCAN_TEXT_START_MS = 60_000;
 export const MEAL_SCAN_PHOTO_START_MS = 120_000;
 export const MEAL_SCAN_IDLE_MS = 45_000;
+export const AI_STREAM_HARD_CAP_MS = 55_000;
 
 export type MealScanPhase = 'waiting_for_ai' | 'provider_connected' | 'buffered_response' | 'receiving_output' | 'preparing_review';
 
@@ -27,7 +28,16 @@ export async function readAiProgressResult<T>(
   operation: string,
 ): Promise<AiProgressResult<T>> {
   if (!response.headers?.get('content-type')?.startsWith(MEAL_SCAN_STREAM) || !response.body) {
-    return { status: response.status, data: await response.json().catch(() => ({})) ?? {} };
+    const text = (await response.text().catch(() => '')).trim();
+    if (response.ok && !text) {
+      return { status: 502, data: { error: 'AI server returned an empty JSON response' } as AiProgressResult<T>['data'] };
+    }
+    try {
+      return { status: response.status, data: JSON.parse(text) ?? {} };
+    } catch {
+      const error = response.ok ? 'AI server returned an invalid JSON response' : text || response.statusText || 'AI request failed';
+      return { status: response.ok ? 502 : response.status, data: { error } as AiProgressResult<T>['data'] };
+    }
   }
 
   const reader = response.body.getReader();

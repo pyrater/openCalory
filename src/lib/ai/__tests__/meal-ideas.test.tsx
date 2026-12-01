@@ -140,7 +140,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   });
 
   describe('POST /api/ai/meal-ideas', () => {
-    it.each(['first_output', 'idle'] as const)('returns a specific timeout for %s without counting keepalives as AI output', async reason => {
+    it.each(['hard cap', 'idle'] as const)('returns a specific timeout for %s without counting keepalives as AI output', async reason => {
       process.env.AI_BASE_URL = 'https://ai.example.test/v1';
       process.env.AI_API_KEY = 'test-key';
       process.env.AI_MODEL = 'fixture-model';
@@ -156,7 +156,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
             start(controller) {
               init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
               if (reason === 'idle') {
-                setTimeout(() => controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')), 50_000);
+                setTimeout(() => controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')), 5_000);
               }
             },
           }), { headers: { 'Content-Type': 'text/event-stream' } });
@@ -167,15 +167,17 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         }));
         expect(response.headers.get('content-type')).toBe(MEAL_SCAN_STREAM);
         const result = readAiProgressResult(response, phase => phases.push(phase), () => {}, 'meal ideas');
-        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(reason === 'idle' ? 49_999 : 54_999);
+        expect(providerSignal?.aborted).toBe(false);
         if (reason === 'idle') {
-          expect(providerSignal?.aborted).toBe(false);
           expect(phases).toContain('receiving_output');
-          await vi.advanceTimersByTimeAsync(35_000);
         } else {
           expect(phases).not.toContain('receiving_output');
         }
-        expect(await result).toMatchObject({ status: 504, data: { code: 'meal_ideas_timeout', reason } });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await result).toMatchObject(reason === 'idle'
+          ? { status: 504, data: { code: 'meal_ideas_timeout', reason } }
+          : { status: 504, data: { code: 'meal_ideas_timeout', reason: 'hard_cap', error: expect.stringContaining('55 seconds') } });
         expect(providerSignal?.aborted).toBe(true);
       } finally {
         vi.useRealTimers();
@@ -492,11 +494,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         ],
       };
 
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => mockIdeasResponse,
-      });
+      const fetchMock = vi.fn().mockResolvedValue(Response.json(mockIdeasResponse));
       vi.stubGlobal('fetch', fetchMock);
 
       useLoggerStore.getState().openSheet('meal-ideas');
@@ -631,11 +629,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
     it('handles 401 from /api/ai/meal-ideas by locking syncAuth and rendering SyncUnlockCard inline', async () => {
       vi.stubGlobal(
         'fetch',
-        vi.fn().mockResolvedValue({
-          ok: false,
-          status: 401,
-          json: async () => ({ ok: false, error: 'Unauthorized', authRequired: true }),
-        })
+        vi.fn().mockResolvedValue(Response.json({ ok: false, error: 'Unauthorized', authRequired: true }, { status: 401 }))
       );
 
       render(<AiMealIdeasDrawer open={true} date="2026-11-20" onClose={() => {}} />);

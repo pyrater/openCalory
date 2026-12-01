@@ -32,6 +32,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Latest changes on `main`
 
+- **v0.3.0:** [Streaming Meal Ideas and Meal Scan](#ai-meal-ideas) have a 55-second deadline shared by provider retries and fallbacks.
 - **Diary views:** Switch between [Timeline and Meals](#diary-views) on Home or Food Log. Both pages remember the same choice in this browser.
 - **Guided setup and privacy:** Set nutrition targets with [guided setup](#guided-setup-and-local-only-mode), or pause sync and integrations with Local-Only on a single-user install.
 - **Apple Health:** The [iOS Shortcut card](#apple-health-ios-shortcut-sync) can offer a signed file download or iCloud install link supplied by the server administrator. No shortcut is bundled, and profile settings are not filled in automatically.
@@ -41,7 +42,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 - **Nutrition reports:** [Preview and download a PDF](#nutrition-report) with a calorie trend, macro-energy donut, nutrient coverage bars, and daily records. Unlogged days stay visible as gaps, not zeros.
 - **Workout logging:** [Backdate workouts](#workout-logging) from **Add exercise**. Blank workouts are discarded when you leave the session, and **History** shows total logged exercise time. Logged days are visible in the [consistency heatmap](#strength-training) in both light and dark themes.
 - **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
-- **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#main---2026-12-01) for details.
+- **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#v030---2026-12-01) for details.
 
 ### Upstream commit tracker
 
@@ -51,7 +52,9 @@ This tracks selective ports, not a wholesale merge. Source links pin exact commi
 
 | Source commit(s) | Fork reference | What landed |
 | --- | --- | --- |
-| [`404b370`](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [`65b142c`](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: saved dietary preferences and immediate retry after closing the drawer. Existing streaming and timeouts are unchanged. |
+| [`404b370`](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [`65b142c`](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: saved dietary preferences and immediate retry after closing the drawer. |
+| [`4cdd318`](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: shared 55-second streaming deadline, more precise provider fallback matching, and single-read gateway errors. |
+| [`2b895a9`](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa) | [Changelog](CHANGELOG.md) | Adopted the v0.3.0 package version; retained fork-specific documentation. |
 | [`59ce0ea`](https://github.com/NathanP278/openCalory/commit/59ce0ea1428854a5b4193aee7ff79d443e6d60d6) | [Recipe search](src/lib/foods/search-history.ts) | Adapted: keep accented words intact and treat curly apostrophes as punctuation in custom recipe searches. |
 | [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | [`cda018a`][upstream-port] | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
 | [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs; dietary preferences are saved with the profile. |
@@ -73,7 +76,7 @@ This tracks selective ports, not a wholesale merge. Source links pin exact commi
 | NachoFit [`787ac50`](https://github.com/rnachoc/NachoFit/commit/787ac50e44312ff85043e9466497c3fa21f55ede) | [`7f7917c`][nachofit-port] | AI meal planning. |
 | NachoFit [`31e1288`](https://github.com/rnachoc/NachoFit/commit/31e1288b52ef38c8164b325e7b537e851124a7af) | [`7f7917c`][nachofit-port] | Keep the local diary and pending changes when server storage is not persistent. |
 
-**Not imported:** the [fixed AI streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c) and the [upstream v0.3.0 version bump](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa). The fork keeps separate timeouts for the first output and for stalled replies. It already has an [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec).
+The fork already has an [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec).
 
 [upstream-port]: https://github.com/pyrater/openCalory/commit/cda018adf2501856bfb72a5ed2b23be3ccd79c6d
 [nachofit-port]: https://github.com/pyrater/openCalory/commit/7f7917c286637d301ecae5b0f5709e7108248ced
@@ -145,7 +148,7 @@ Open **AI Meal Ideas** from the dashboard, optionally add preferences or pantry 
 
 Generating sends your remaining macro targets, request notes, and saved eating styles, ingredients to avoid, and dietary note to your configured AI provider. AI suggestions are not verified for allergy safety. Check ingredients, product labels, and cross-contact risks independently.
 
-**Adapted from [NathanP278/openCalory](https://github.com/NathanP278/openCalory):** [saved dietary preferences](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387) and [cancel/retry fix](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa). The fork keeps its existing AI timeout behavior.
+**Adapted from [NathanP278/openCalory](https://github.com/NathanP278/openCalory):** [saved dietary preferences](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [cancel/retry fix](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa), and [streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c). Streaming Meal Ideas and Meal Scan have a 55-second maximum AI completion time, even if output is still arriving. Provider retries and buffered fallbacks share that same budget. A stalled reply can time out sooner; the 55-second deadline takes precedence over the longer first-output limits for streaming requests.
 
 ### Guided Setup and Local-Only Mode
 
@@ -508,7 +511,7 @@ npm run build       # Build for production
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidelines, core principles, and pull request expectations.
 
-See the [changelog](CHANGELOG.md) for release history and the [project roadmap](todo.md) for open and deferred work.
+See the [changelog](CHANGELOG.md) for release history.
 
 ## License
 
