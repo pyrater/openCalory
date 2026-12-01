@@ -1,12 +1,12 @@
 'use client';
 
-import { useRef, useState, useSyncExternalStore } from 'react';
-import { Link2 } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Copy, Link2, Share } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { MealCategorySelect } from './meal-groups';
 import { db } from '@/lib/db/opencalory-db';
-import { isProfileDocumentLocked } from '@/lib/auth/profile-client';
-import { createMealShareHash, importSharedMeal, isMealShareHash, readMealShare, type SharedMeal } from '@/lib/nutrition/meal-share';
+import { isProfileDocumentLocked, profileFetch } from '@/lib/auth/profile-client';
+import { createMealShareHash, importSharedMeal, isMealShareCode, isMealShareHash, MEAL_SHARE_API, MEAL_SHARE_DAYS, mealShareCodeFromHash, readMealShare, type SharedMeal } from '@/lib/nutrition/meal-share';
 import { getTodayIsoDate, useLoggerStore } from '@/stores/logger-store';
 import type { FoodLogEntry } from '@/types/nutrition';
 
@@ -15,19 +15,58 @@ const field = 'min-h-11 w-full min-w-0 rounded-xl border border-border bg-surfac
 
 export function ShareMealSheet({ entries, onClose }: { entries: readonly FoodLogEntry[]; onClose: () => void }) {
   const [status, setStatus] = useState('');
+  const [sharing, setSharing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [link, setLink] = useState('');
+  const [createError, setCreateError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const [{ link, error }] = useState(() => {
+  const isSingleFood = entries.length === 1;
+  const supportsNativeShare = typeof window !== 'undefined' && typeof navigator.share === 'function';
+  const [{ snapshot, error }] = useState(() => {
     try {
       if (isProfileDocumentLocked()) throw new Error('Sign in again before sharing food.');
-      return { link: `${window.location.origin}/log${createMealShareHash(entries)}`, error: '' };
-    } catch (err) { return { link: '', error: err instanceof Error ? err.message : 'Could not create a share link.' }; }
+      return { snapshot: createMealShareHash(entries), error: '' };
+    } catch (err) { return { snapshot: '', error: err instanceof Error ? err.message : 'Could not create a share link.' }; }
   });
+
+  async function createLink() {
+    if (isProfileDocumentLocked()) { onClose(); return; }
+    setCreating(true);
+    setCreateError('');
+    try {
+      const response = await profileFetch(MEAL_SHARE_API, { method: 'POST', body: snapshot, cache: 'no-store' });
+      if (!response.ok) throw new Error('Share unavailable');
+      const { code } = await response.json();
+      if (!isMealShareCode(code)) throw new Error('Invalid share code');
+      setLink(`${window.location.origin}/s/${code}`);
+    } catch {
+      setCreateError('Could not create a short link. Check your connection and try again.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function share() {
+    if (isProfileDocumentLocked()) { onClose(); return; }
+    setStatus('');
+    setSharing(true);
+    try {
+      // Call from the tap handler so Safari still has user activation.
+      await navigator.share({ title: `Shared ${isSingleFood ? 'food' : 'meal'} from OpenCalory`, url: link });
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setStatus('Could not open sharing. Use Copy link to send it yourself.');
+      }
+    } finally {
+      setSharing(false);
+    }
+  }
 
   async function copy() {
     if (isProfileDocumentLocked()) { onClose(); return; }
     try {
       await navigator.clipboard.writeText(link);
-      setStatus('Link copied. Paste it into a message.');
+      setStatus('Link copied.');
     } catch {
       input.current?.focus();
       input.current?.select();
@@ -36,13 +75,27 @@ export function ShareMealSheet({ entries, onClose }: { entries: readonly FoodLog
   }
 
   return (
-    <BottomSheet open solid onClose={onClose} title={entries.length === 1 ? 'Share food' : 'Share meal'} icon={<Link2 className="size-4" />}
-      footer={link && <button type="button" className={primary} onClick={() => void copy()}>Copy link</button>}>
+    <BottomSheet open solid onClose={onClose} title={isSingleFood ? 'Share food' : 'Share meal'} icon={<Share className="size-4" />}
+      footer={link ? (
+        <div className={`grid gap-2 ${supportsNativeShare ? 'grid-cols-2' : ''}`}>
+          {supportsNativeShare && (
+            <button type="button" className={`${primary} flex items-center justify-center gap-2`} disabled={sharing} onClick={() => void share()}>
+              <Share className="size-4 shrink-0" aria-hidden="true" /> Share…
+            </button>
+          )}
+          <button type="button" className={`flex items-center justify-center gap-2 ${supportsNativeShare ? 'touch-target min-h-11 rounded-full border border-border bg-surface-sub px-3 py-2 text-sm font-semibold' : primary}`} onClick={() => void copy()}>
+            <Copy className="size-4 shrink-0" aria-hidden="true" /> Copy link
+          </button>
+        </div>
+      ) : snapshot && (
+        <button type="button" className={primary} disabled={creating} onClick={() => void createLink()}>{creating ? 'Creating link…' : 'Create link'}</button>
+      )}>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Anyone with this link can read the selected food names, portions, and nutrition. Your notes and the rest of your diary are not included. Only send it to someone you trust.</p>
-          <p className="text-sm font-medium break-words">{entries.length === 1 ? entries[0].name : `${entries.length} foods selected`}</p>
-          <label className="block space-y-1 text-sm font-medium">Share link<input className={field} ref={input} readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label>
+          <p className="text-sm text-muted-foreground">Creating a link saves the selected food names, portions, meal category, and nutrition on this server for sharing. It does not include your notes or the rest of your diary. Only send the link to someone you trust. It expires after {MEAL_SHARE_DAYS} days.</p>
+          <p className="text-sm font-medium break-words">{isSingleFood ? entries[0].name : `${entries.length} foods selected`}</p>
+          {link && <label className="block space-y-1 text-sm font-medium">Share link<input className={field} ref={input} readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label>}
+          {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
           <p role="status" className="text-sm text-muted-foreground">{status}</p>
         </div>
       )}
@@ -123,11 +176,44 @@ function ImportMealSheet({ meal }: { meal: SharedMeal }) {
 export function SharedMealLink() {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => '');
   const locked = useLoggerStore((store) => store.syncAuthLocked);
-  if (locked || !isMealShareHash(hash)) return null;
+  if (locked) return null;
+  const code = mealShareCodeFromHash(hash);
+  if (code) return <ShortMealPreview key={code} code={code} />;
+  if (!isMealShareHash(hash)) return null;
   const meal = readMealShare(hash);
   return meal ? <ImportMealSheet key={hash} meal={meal} /> : (
     <BottomSheet open solid title="Shared meal unavailable" onClose={clearMealHash}>
-      <p className="pb-3 text-sm text-muted-foreground">This link is incomplete or invalid. Ask the sender to copy and send it again.</p>
+      <p className="pb-3 text-sm text-muted-foreground">This link is incomplete or invalid. Ask the sender to create a new one.</p>
+    </BottomSheet>
+  );
+}
+
+function ShortMealPreview({ code }: { code: string }) {
+  const [result, setResult] = useState<{ meal?: SharedMeal; error?: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await profileFetch(`${MEAL_SHARE_API}?code=${code}`, { cache: 'no-store', signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (response.status === 404) { setResult({}); return; }
+        if (!response.ok) throw new Error('Share unavailable');
+        const meal = readMealShare(await response.text());
+        if (!controller.signal.aborted) setResult(meal ? { meal } : {});
+      } catch {
+        if (!controller.signal.aborted) setResult({ error: 'Could not load this meal. Check your connection and try again.' });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [code, attempt]);
+
+  if (result?.meal) return <ImportMealSheet meal={result.meal} />;
+  return (
+    <BottomSheet open solid title={result ? 'Shared meal unavailable' : 'Opening shared meal'} onClose={clearMealHash}
+      footer={result?.error && <button type="button" className={primary} onClick={() => { setResult(null); setAttempt((value) => value + 1); }}>Try again</button>}>
+      <p role="status" className="pb-3 text-sm text-muted-foreground">{result ? result.error ?? 'This link was not found or has expired. Ask for a new one.' : 'Loading the meal preview…'}</p>
     </BottomSheet>
   );
 }

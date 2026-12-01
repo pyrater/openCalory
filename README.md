@@ -32,6 +32,9 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 ### Latest changes (unreleased)
 
 - **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
+- **Food Log:** Share one food, a meal, or selected foods with a short, self-hosted link. Use the native share sheet for Messages or Mail, or copy the link. Short links expire after 30 days.
+- **Workouts:** **Today → + Log a workout** starts a session. Session names update from logged activities unless you rename them. Garmin workout sync is above the tabs in **History**, and the consistency grid resizes to fit the available space.
+- **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
 - **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
 
 ### Upstream commit tracker
@@ -122,7 +125,9 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 ### Workout Logging
 
-Open **Workouts → Log a workout** to log cardio or strength without starting a session. The same selector opens from **Add exercise** inside a live training session. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength, then choose **Finish → Save and finish** to put it in History. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+
+Workout names update from what you log, for example `2 mi Run 23 min - 203 cal`. Tap the pencil beside the session name to rename it. Clear a custom name to return to automatic naming.
 
 - **Cardio:** Enter distance in miles or kilometers and duration to calculate average speed. For example, 2 miles in 23 minutes is about 5.22 mph. Supported activities use speed to select a MET estimate; indoor rowing can use average watts.
 - **Calorie override:** The **Estimated calories burned (kcal)** field fills in automatically when enough details are available. Type directly in the field to record a machine or wearable reading instead. Clear your value and leave the field to restore the estimate.
@@ -130,7 +135,7 @@ Open **Workouts → Log a workout** to log cardio or strength without starting a
 
 Estimates use the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/) where applicable. They are not measurements; lifted weight does not affect the estimate. You can save a workout without calorie information.
 
-If Garmin Connect is linked, use **Sync Garmin** to import recorded workouts. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
+In **Workouts → History**, use **Sync Garmin** above the tabs to import recorded workouts from a linked Garmin Connect account. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
 
 ### Strength Training
 
@@ -139,13 +144,13 @@ Open **Workouts** to train or resume an active session. These features were adap
 - **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
 - **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
 - **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
-- **Training consistency heatmap:** Scroll through the past year of training in a compact grid of weekly columns. Today is outlined, and completed training sets color the squares. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
+- **Training consistency heatmap:** See the past year in a grid that scales with the screen. On narrow screens, it opens on the latest weeks; scroll back for older dates. Tap a logged day for details. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
 
 In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. The **History** tab shows completed sessions alongside standalone workouts and Garmin activities. Activities logged inside a session appear only within that session. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
 
 ### Meal Prep
 
-Choose **Meal Prep** (formerly **Recipes**) from the main menu. The same page (`/recipes`) has three tabs:
+Choose **Meal Prep** (formerly **Recipes**) from the main menu. The page (`/recipes`) uses the same full-width tab selector as Workouts:
 
 - **Recipes:** Select **New Recipe** to build a reusable, multi-ingredient recipe. Set the cooked weight for yield and use the portion picker when logging.
 - **Custom Foods:** Select **Create Custom Food** to save a reusable food or barcode product. Use nutrition label OCR to fill in nutrition facts from a photo.
@@ -173,12 +178,12 @@ The **Dashboard** and **Food Log** show the foods and calorie subtotal for each 
 #### Share a meal or food
 
 1. In **Food Log**, tap the share icon beside a meal heading to share the whole meal. To share one food, expand its entry and tap **Share**. For a custom selection, select the entries and tap **Share selected**.
-2. Tap **Copy link** and send it privately. If automatic copying is blocked, copy the URL from the **Share link** field.
+2. Tap **Create link**, then **Share…** to send the short `/s/…` link through Messages, Mail, or another app in your device’s share sheet. Tap **Copy link** to paste it yourself or if native sharing is unavailable. If automatic copying is blocked, copy the URL from the **Share link** field.
 3. The recipient opens the link on the same openCalory instance and signs into their own profile if prompted. In **Review shared meal**, they check the portions and nutrition, choose a **Log date** and **Meal category**, then tap **Add to my Food Log**. Nothing is added until they confirm.
 
 The saved foods are independent copies in the recipient’s log and sync like other food entries when sync is enabled. Edits or deletions won’t change the sender’s log. A link can hold up to 24 foods, but entries with more nutrition detail may need to be split across links.
 
-**Privacy:** Anyone with the link can read the selected food names, portions, meal category, and nutrition. Links don’t expire. They don’t include diary notes, the original log date, account identifiers, or the rest of the diary.
+**Privacy:** Short links store only the selected food names, portions, meal category, and nutrition on your OpenCalory server, not with a third-party shortener. Anyone who can access that instance and has the link can view the snapshot for 30 days. Short links require a connection to the server. Older full-length links still open if the entire URL is intact, and retain their original no-expiry behavior. Neither link format includes diary notes, the original log date, account identifiers, or the rest of the diary.
 
 ---
 

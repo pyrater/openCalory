@@ -10,7 +10,9 @@ it('uses local save time when no meal is chosen and honors an explicit choice', 
   const date = '2026-11-30';
   vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 10, 30, 7, 30).getTime());
   const onClose = vi.fn();
-  const first = render(<QuickAddDrawer open date={date} mealSlot="log" onClose={onClose} />);
+  const first = render(<QuickAddDrawer open date="2026-11-29" mealSlot="log" onClose={onClose} />);
+  expect(screen.getByRole('option', { name: 'Auto' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Log date'), { target: { value: date } });
   fireEvent.change(screen.getByLabelText(/calories/i, { selector: 'input' }), { target: { value: '123' } });
   fireEvent.click(screen.getByRole('button', { name: /^log/i }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

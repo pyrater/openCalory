@@ -95,6 +95,21 @@ describe('EditLogEntryDrawer & Notes Display', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('resolves Auto from local save time when editing a food for another date', async () => {
+    const entry = { ...makeEntry(), mealSlot: 'dinner' };
+    await db.foodLogs.add(entry);
+    const close = vi.fn();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 10, 30, 10, 59).getTime());
+    render(<EditLogEntryDrawer entry={entry} onClose={close} />);
+    fireEvent.change(screen.getByLabelText('Log date'), { target: { value: '2026-11-18' } });
+    const auto = screen.getByRole<HTMLOptionElement>('option', { name: 'Auto' });
+    fireEvent.change(screen.getByLabelText('Meal category'), { target: { value: auto.value } });
+    clock.mockReturnValue(new Date(2026, 10, 30, 11).getTime());
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(await db.foodLogs.get(entry.id)).toMatchObject({ date: '2026-11-18', mealSlot: 'lunch', nutritionSnapshot: entry.nutritionSnapshot });
+  });
+
   it('moves an unassigned entry to Snack without changing its calories', async () => {
     const entry = makeEntry();
     await db.foodLogs.add(entry);

@@ -12,17 +12,14 @@ import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import { RecipePortionPickerModal } from '@/components/recipes/recipe-portion-picker-modal';
 import { CustomFoodModal } from '@/components/recipes/custom-food-modal';
 import { PantryMealPlan } from '@/components/recipes/pantry-meal-plan';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { RecipeCardSkeleton } from '@/components/ui/skeleton';
 import { togglePinEntry } from '@/lib/foods/search-history';
 import {
   getServingOptionsForFood,
   scaleFoodByOption,
 } from '@/lib/nutrition/scaling';
-import {
-  SPRING_PILL,
-  isTestEnvironment,
-  triggerHaptic,
-} from '@/lib/motion';
+import { isTestEnvironment, triggerHaptic } from '@/lib/motion';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
 import type { CustomRecipe, FoodItem, FoodLogEntry } from '@/types/nutrition';
@@ -52,7 +49,6 @@ export default function MealPrepPage() {
 
 function MealPrep() {
   const tabsId = useId();
-  const tabButtons = React.useRef<(HTMLButtonElement | null)[]>([]);
   const requestedTab = useSearchParams()?.get('tab');
   const activeTab = MEAL_PREP_TABS.find(({ value }) => value === requestedTab)?.value ?? 'recipes';
   const tabId = (tab: MealPrepTab) => `${tabsId}-${tab}-tab`;
@@ -347,49 +343,20 @@ function MealPrep() {
         </StaggerItem>
 
         <StaggerItem>
-          <div
+          <SegmentedControl<MealPrepTab>
             role="tablist"
-            aria-label="Meal Prep sections"
-            className="grid w-full grid-cols-[1fr_1fr_1.25fr] gap-1 rounded-full border border-border/50 bg-card p-1 liquid-input-well sm:w-fit sm:grid-cols-[auto_auto_auto]"
-          >
-            {MEAL_PREP_TABS.map(({ value, label }, index) => {
-              const selected = value === activeTab;
-              return (
-                <button
-                  key={value}
-                  ref={(element) => { tabButtons.current[index] = element; }}
-                  id={tabId(value)}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls={panelId(value)}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => selectTab(value)}
-                  onKeyDown={(event) => {
-                    const count = MEAL_PREP_TABS.length;
-                    const next = event.key === 'ArrowRight' ? (index + 1) % count
-                      : event.key === 'ArrowLeft' ? (index + count - 1) % count
-                      : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : null;
-                    if (next === null) return;
-                    event.preventDefault();
-                    tabButtons.current[next]?.focus();
-                    selectTab(MEAL_PREP_TABS[next].value);
-                  }}
-                  className={`relative min-h-11 min-w-0 rounded-full px-1.5 py-2 text-xs font-semibold leading-tight transition-colors tactile-press sm:px-5 ${selected ? 'text-background' : 'text-muted-foreground hover:text-foreground'}`}
-                >
-                  {selected && (
-                    <motion.span
-                      layoutId={isTestEnvironment() ? undefined : `${tabsId}-pill`}
-                      transition={SPRING_PILL}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full bg-foreground liquid-glass-active-pill"
-                    />
-                  )}
-                  <span className="relative z-10">{label}</span>
-                </button>
-              );
-            })}
-          </div>
+            ariaLabel="Meal Prep sections"
+            value={activeTab}
+            onChange={selectTab}
+            className="w-full bg-card border border-border/50 p-1"
+            buttonClassName="min-w-0 flex-1 self-stretch py-2 text-xs"
+            options={MEAL_PREP_TABS.map(({ value, label }) => ({
+              value,
+              label: <span className="whitespace-normal text-balance">{label}</span>,
+              id: tabId(value),
+              panelId: panelId(value),
+            }))}
+          />
         </StaggerItem>
 
         <div role="tabpanel" id={panelId('pantry')} aria-labelledby={tabId('pantry')} hidden={activeTab !== 'pantry'}>

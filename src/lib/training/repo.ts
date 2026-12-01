@@ -297,7 +297,7 @@ export async function startSession(
   const session: WorkoutSession = {
     id: generateId(),
     routineId: routine?.id ?? null,
-    routineName: routine?.name ?? 'Free session',
+    routineName: routine?.name ?? 'Workout',
     date: input.date ?? getTodayIsoDate(),
     status: 'active',
     startedAt: now,
@@ -348,6 +348,10 @@ function patchSession(
 
 export async function updateSessionNotes(sessionId: string, notes: string): Promise<void> {
   await patchSession(sessionId, (s) => ({ ...s, notes }));
+}
+
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  await patchSession(sessionId, (session) => ({ ...session, title: title.trim().slice(0, 80) || undefined }));
 }
 
 export async function saveSessionActivity(sessionId: string, activity: ManualWorkout): Promise<void> {
@@ -533,6 +537,7 @@ export async function deleteSet(setId: string): Promise<void> {
 }
 
 export interface SessionSummary {
+  title?: string;
   completedSets: number;
   discardedSets: number;
   totalReps: number;

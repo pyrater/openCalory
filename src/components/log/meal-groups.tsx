@@ -7,20 +7,42 @@ import type { FoodLogEntry } from '@/types/nutrition';
 
 import { MEAL_CATEGORIES, mealCategory } from '@/lib/nutrition/meal-category';
 
-export function MealCategorySelect({ value, onChange, auto = false }: {
+const fieldLabel = 'grid min-w-0 content-start gap-1 text-xs font-semibold text-foreground';
+const fieldControl = 'block min-h-11 w-full min-w-0 rounded-xl border border-border bg-surface-sub px-2 py-1.5 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm';
+
+export function MealCategorySelect({ value, onChange, auto = false, inDateRow = false }: {
   value: string;
   onChange: (value: string) => void;
   auto?: boolean;
+  inDateRow?: boolean;
 }) {
+  const labelId = useId();
   return (
-    <label className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface-sub px-3 py-1.5 text-xs font-semibold text-foreground">
-      <span>Meal category</span>
-      <select value={mealCategory(value)} onChange={e => onChange(e.target.value)}
-        className="min-h-9 rounded-lg border border-border bg-card px-2 py-1 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm">
-        <option value="log">{auto ? 'Auto (by time)' : 'Unassigned'}</option>
+    <label className={inDateRow ? fieldLabel : 'flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-surface-sub px-3 py-1.5 text-xs font-semibold text-foreground'}>
+      <span id={labelId}>Meal category</span>
+      <select aria-labelledby={labelId} value={mealCategory(value)} onChange={e => onChange(e.target.value)}
+        className={inDateRow ? fieldControl : 'min-h-9 rounded-lg border border-border bg-card px-2 py-1 text-base font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm'}>
+        <option value="log">{auto ? 'Auto' : 'Unassigned'}</option>
         {MEAL_CATEGORIES.map(meal => <option key={meal.id} value={meal.id}>{meal.label}</option>)}
       </select>
     </label>
+  );
+}
+
+export function LogDateAndCategory({ date, onDateChange, category, onCategoryChange }: {
+  date: string;
+  onDateChange: (value: string) => void;
+  category: string;
+  onCategoryChange: (value: string) => void;
+}) {
+  return (
+    <div className="grid shrink-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-2 sm:gap-3" role="group" aria-label="Log details" data-log-details>
+      <label className={fieldLabel}>
+        <span>Log date</span>
+        <input type="date" value={date} onChange={(event) => onDateChange(event.target.value)} className={`${fieldControl} tabular-nums`} />
+      </label>
+      <MealCategorySelect value={category} onChange={onCategoryChange} auto inDateRow />
+    </div>
   );
 }
 

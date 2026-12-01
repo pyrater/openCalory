@@ -754,9 +754,10 @@ export function MealSlotsView() {
                               tabIndex={isExpanded ? 0 : -1}
                               onClick={() => setShareEntries([entry])}
                               aria-label={`Share ${entry.name}`}
-                              className="touch-target tactile-press inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground hover:bg-surface-elevated"
+                              className="touch-target tactile-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card border border-border text-foreground font-medium hover:bg-surface-elevated"
                             >
-                              <Share2 className="size-3" aria-hidden="true" /> Share
+                              <Share2 className="w-3 h-3" aria-hidden="true" />
+                              <span>Share</span>
                             </button>
                           </div>
                         </div>

@@ -4,7 +4,11 @@ import type { FoodLogEntry } from '@/types/nutrition';
 import { mealCategory } from './meal-category';
 
 const prefix = '#share-meal=';
+const shortPrefix = '#s/';
 const maxPayload = 8192;
+export const MAX_MEAL_SHARE_BODY = prefix.length + maxPayload;
+export const MEAL_SHARE_DAYS = 30;
+export const MEAL_SHARE_API = '/api/meal-shares';
 const maxEntries = 24;
 const nutrient = z.number().min(0).max(10_000_000);
 const category = z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'log']);
@@ -47,7 +51,11 @@ export function createMealShareHash(entries: readonly FoodLogEntry[]): string {
     })),
   });
   if (!meal.success) throw new Error('One or more foods have details that cannot be shared.');
-  const bytes = new TextEncoder().encode(JSON.stringify(meal.data));
+  return encodeMealShare(meal.data);
+}
+
+export function encodeMealShare(meal: SharedMeal): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(meal));
   if (bytes.length > maxPayload) throw new Error('This meal is too large for one link. Select fewer foods.');
   const payload = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   if (payload.length > maxPayload) throw new Error('This meal is too large for one link. Select fewer foods.');
@@ -72,8 +80,21 @@ export function readMealShare(hash: string): SharedMeal | null {
   }
 }
 
+export function isMealShareCode(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{22}$/.test(value);
+}
+
+export function mealShareCodeFromHash(hash: string): string | null {
+  const code = hash.slice(shortPrefix.length);
+  return hash.startsWith(shortPrefix) && isMealShareCode(code) ? code : null;
+}
+
+export function shortMealShareDestination(code: string): string {
+  return `/log${shortPrefix}${code}`;
+}
+
 export function isMealShareLocation(path: string, hash: string): boolean {
-  return (path === '/log' || path === '/log/') && isMealShareHash(hash);
+  return (path === '/log' || path === '/log/') && (isMealShareHash(hash) || Boolean(mealShareCodeFromHash(hash)));
 }
 
 export function redirectAfterMealShareSignIn(): void {

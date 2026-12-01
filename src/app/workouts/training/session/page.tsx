@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, CheckCircle2, Dumbbell, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Dumbbell, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ExercisePickerSheet } from "@/components/training/exercise-picker-sheet";
@@ -13,7 +13,7 @@ import { SessionExerciseCard } from "@/components/training/session-exercise-card
 import { useExerciseNames } from "@/components/training/use-exercise-names";
 import { DraftTextarea } from "@/components/training/draft-input";
 import { db } from "@/lib/training/training-db";
-import { sessionTitle } from "@/lib/training/session-title";
+import { automaticSessionTitle, sessionTitle } from "@/lib/training/session-title";
 import {
   addExerciseToSession,
   computeVolumeKg,
@@ -22,6 +22,7 @@ import {
   getActiveSession,
   getLastCompletedSetsForExercise,
   removeSessionActivity,
+  renameSession,
   saveSessionActivity,
   sessionActivityCalories,
   updateSessionNotes,
@@ -66,6 +67,9 @@ export default function LiveSessionPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [activityEditor, setActivityEditor] = useState<ManualWorkout | "new" | null>(null);
   const [activityError, setActivityError] = useState("");
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [titleSaving, setTitleSaving] = useState(false);
+  const [titleError, setTitleError] = useState("");
   const [finishOpen, setFinishOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
@@ -98,6 +102,7 @@ export default function LiveSessionPage() {
           <div className="bg-card border border-border/50 rounded-3xl p-6 text-center space-y-3">
             <CheckCircle2 className="w-10 h-10 mx-auto text-foreground" aria-hidden="true" />
             <h1 className="text-2xl font-bold tracking-tight">Session saved!</h1>
+            {summary.title && <p className="break-words text-sm font-semibold">{summary.title}</p>}
             <dl className="grid grid-cols-3 gap-2 text-center">
               <div className="bg-surface-sub rounded-2xl p-3">
                 <dt className="text-[11px] text-muted-foreground">Sets</dt>
@@ -169,7 +174,15 @@ export default function LiveSessionPage() {
         </header>
 
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{sessionTitle(session)}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight text-foreground">{sessionTitle(session)}</h1>
+            <button type="button" aria-label="Rename workout" onClick={() => {
+              setTitleError("");
+              setTitleDraft(session.title ?? "");
+            }} className="touch-target shrink-0 rounded-full p-2 text-muted-foreground hover:bg-surface-sub hover:text-foreground">
+              <Pencil className="size-4" aria-hidden="true" />
+            </button>
+          </div>
           <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
             {formatShortDateEs(session.date)} · {elapsed} · {completed.length} sets ·{" "}
             {Math.round(computeVolumeKg(completed)).toLocaleString("en-US")} kg volume
@@ -178,7 +191,7 @@ export default function LiveSessionPage() {
 
         {orderedExercises.length === 0 && activities.length === 0 && (
           <p className="bg-surface-sub/50 rounded-2xl p-5 text-center text-sm text-muted-foreground">
-            Empty session. Add your first exercise to get started.
+            Add your first exercise to build this workout.
           </p>
         )}
 
@@ -252,6 +265,32 @@ export default function LiveSessionPage() {
         </button>
       </div>
 
+      <BottomSheet open={titleDraft !== null} onClose={() => { if (!titleSaving) setTitleDraft(null); }} title="Rename workout">
+        <form className="space-y-3" onSubmit={async (event) => {
+          event.preventDefault();
+          if (titleDraft === null || titleSaving) return;
+          setTitleSaving(true);
+          setTitleError("");
+          try {
+            await renameSession(session.id, titleDraft);
+            setTitleDraft(null);
+          } catch {
+            setTitleError("Could not save the workout name. Try again.");
+          } finally {
+            setTitleSaving(false);
+          }
+        }}>
+          <label className="block space-y-1.5 text-sm font-medium">
+            <span>Workout name</span>
+            <input value={titleDraft ?? ""} maxLength={80} onChange={(event) => setTitleDraft(event.target.value)}
+              placeholder={automaticSessionTitle(session)} className="block w-full rounded-2xl border border-border/50 bg-card p-3 text-base sm:text-sm" />
+          </label>
+          <p className="text-xs text-muted-foreground">Leave blank to name the workout automatically from your logged activities.</p>
+          {titleError && <p role="alert" className="text-sm text-destructive">{titleError}</p>}
+          <button type="submit" disabled={titleSaving} className="h-12 w-full rounded-full liquid-pill-primary text-sm font-semibold disabled:opacity-50">Save name</button>
+        </form>
+      </BottomSheet>
+
       <BottomSheet open={activityEditor !== null} onClose={() => setActivityEditor(null)} title={activityEditor === "new" ? "Add exercise" : "Edit exercise"}>
         {activityEditor && <WorkoutForm
           key={activityEditor === "new" ? "new" : activityEditor.id}
@@ -288,7 +327,7 @@ export default function LiveSessionPage() {
               stopRest();
               const result = await finishSession(session.id);
               setFinishOpen(false);
-              setSummary(result);
+              setSummary({ ...result, title: sessionTitle(session) });
             }}
             className="w-full h-12 rounded-full liquid-pill-primary text-sm font-semibold"
           >

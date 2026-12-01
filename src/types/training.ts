@@ -66,6 +66,7 @@ export interface WorkoutSession {
   id: string;
   routineId: string | null;
   routineName: string;
+  title?: string;
   /** Fecha local YYYY-MM-DD. */
   date: string;
   status: WorkoutSessionStatus;

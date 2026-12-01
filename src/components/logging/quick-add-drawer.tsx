@@ -3,13 +3,13 @@
 import { getActiveProfile } from '@/lib/auth/profile-client';
 import { profileDraftKey, QUICK_ADD_DRAFT_KEY } from '@/lib/db/profile-drafts';
 import React, { useState, useEffect, useRef } from 'react';
-import { MealCategorySelect } from '@/components/log/meal-groups';
+import { LogDateAndCategory } from '@/components/log/meal-groups';
 import { mealCategory, resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, RefreshCw, Zap, AlertCircle, RotateCcw } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { computeMacroCalories } from '@/lib/nutrition/scaling';
-import { useLoggerStore, formatHumanDate } from '@/stores/logger-store';
+import { useLoggerStore } from '@/stores/logger-store';
 import {
   EASE_EXPRESSIVE,
   SPRING_SHEET,
@@ -61,7 +61,8 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
   const storeDate = useLoggerStore((s) => s.activeDate);
   const storeMealSlot = useLoggerStore((s) => s.activeMealSlot);
 
-  const effectiveDate = date ?? storeDate;
+  const [logDate, setLogDate] = useState<string | null>(null);
+  const effectiveDate = logDate || (date ?? storeDate);
   const [effectiveMealSlot, setMealSlot] = useState<string>(() => mealCategory(mealSlot ?? storeMealSlot));
 
   const [initialDraft] = useState<Partial<QuickAddDraft>>(readQuickAddDraft);
@@ -277,9 +278,6 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-foreground">Quick Add Macros</h2>
-              <p className="text-[11px] text-muted-foreground">
-                Logging for {formatHumanDate(effectiveDate)}
-              </p>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -306,7 +304,7 @@ function QuickAddContent({ date, mealSlot, onClose }: QuickAddContentProps) {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="pt-4 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
-          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} auto />
+          <LogDateAndCategory date={effectiveDate} onDateChange={setLogDate} category={effectiveMealSlot} onCategoryChange={setMealSlot} />
           <div>
             <label htmlFor="quick-add-name" className="block text-[11px] font-medium text-muted-foreground mb-1">
               Description (Optional)

@@ -46,7 +46,7 @@ import {
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { FoodSearchRow } from './food-search/food-search-row';
 import { FoodPortionPanel } from './food-search/food-portion-panel';
-import { MealCategorySelect } from '@/components/log/meal-groups';
+import { LogDateAndCategory } from '@/components/log/meal-groups';
 import { mealCategory, resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { FoodStagedTray } from './food-search/food-staged-tray';
 import { resolveDefaultFoodSelection } from './food-search/food-search-utils';
@@ -114,7 +114,8 @@ function FoodSearchContent({
   const setSearchInitialQuery = useLoggerStore((s) => s.setSearchInitialQuery);
   const showUndoToast = useLoggerStore((s) => s.showUndoToast);
 
-  const effectiveDate = date ?? storeDate;
+  const [logDate, setLogDate] = useState<string | null>(null);
+  const effectiveDate = logDate || (date ?? storeDate);
   const [effectiveMealSlot, setMealSlot] = useState<string>(() => mealCategory(mealSlot ?? storeMealSlot));
 
   const [query, setQuery] = useState(() => searchInitialQuery || '');
@@ -919,6 +920,8 @@ function FoodSearchContent({
   // Single-mount global keydown listener backed by ref so typing never tears down/re-attaches listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Let the native date picker and category select handle their own keys.
+      if (e.target instanceof HTMLElement && e.target.closest('[data-log-details]')) return;
       const state = keydownStateRef.current;
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1030,9 +1033,6 @@ function FoodSearchContent({
               >
                 {selectedFood ? selectedFood.name : 'Search Foods'}
               </h2>
-              <p className="text-[11px] text-muted-foreground">
-                Logging for {effectiveDate}
-              </p>
             </div>
           </div>
           <button
@@ -1046,7 +1046,7 @@ function FoodSearchContent({
         </div>
 
         <div className="pt-3 shrink-0">
-          <MealCategorySelect value={effectiveMealSlot} onChange={setMealSlot} auto />
+          <LogDateAndCategory date={effectiveDate} onDateChange={setLogDate} category={effectiveMealSlot} onCategoryChange={setMealSlot} />
         </div>
         {/* Portion Selector View */}
         {selectedFood ? (

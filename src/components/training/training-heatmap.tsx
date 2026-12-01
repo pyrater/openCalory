@@ -27,7 +27,7 @@ const LEVEL_COLOR: Record<ActivityLevel, string> = {
   4: "var(--brand)",
 };
 
-const CELL = "w-3 h-3 rounded-[3px]";
+const CELL = "size-(--heat-cell) rounded-[min(3px,calc(var(--heat-cell)/4))]";
 
 /** One square per training day; recorded strength sets raise the intensity. */
 export function TrainingHeatmap({ sessions, workouts }: {
@@ -69,21 +69,22 @@ export function TrainingHeatmap({ sessions, workouts }: {
         </span>
       </div>
 
-      <div className="flex gap-1.5">
-        <div className="flex flex-col gap-[3px] pt-[18px] text-[9px] leading-3 text-muted-foreground" aria-hidden="true">
+      <div className="@container">
+      <div className="flex gap-1.5 [--heat-gap:clamp(2px,0.3cqw,4px)] [--heat-cell:max(7px,calc((100cqw_-_24px_-_(var(--weeks)_-_1)*var(--heat-gap))/var(--weeks)))]" style={{ '--weeks': grid.length } as React.CSSProperties}>
+        <div className="flex w-4 shrink-0 flex-col gap-(--heat-gap) pt-[calc(16px+var(--heat-gap))] text-[9px] leading-none text-muted-foreground" aria-hidden="true">
           {["M", "", "W", "", "F", "", "S"].map((label, i) => (
-            <span key={i} className="h-3">{label}</span>
+            <span key={i} className="flex h-(--heat-cell) items-center">{label}</span>
           ))}
         </div>
         <div ref={scrollRef} className="flex-1 min-w-0 overflow-x-auto no-scrollbar">
-          <div className="flex gap-[3px] w-max">
+          <div className="flex w-max gap-(--heat-gap) p-px">
             {grid.map((week, w) => {
               const monday = week[0] as string;
               const month = Number(monday.slice(5, 7)) - 1;
               const previousMonth = w > 0 ? Number((grid[w - 1][0] as string).slice(5, 7)) - 1 : -1;
               return (
-                <div key={monday} className="flex flex-col gap-[3px]">
-                  <span className="h-[15px] w-3 text-[9px] leading-[15px] text-muted-foreground whitespace-nowrap overflow-visible" aria-hidden="true">
+                <div key={monday} className="flex flex-col gap-(--heat-gap)">
+                  <span className="h-[15px] w-(--heat-cell) text-[9px] leading-[15px] text-muted-foreground whitespace-nowrap overflow-visible" aria-hidden="true">
                     {month !== previousMonth && w < grid.length - 1 ? MONTHS[month] : ""}
                   </span>
                   {week.map((date, d) => {
@@ -115,6 +116,7 @@ export function TrainingHeatmap({ sessions, workouts }: {
             })}
           </div>
         </div>
+      </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">

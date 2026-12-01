@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MealCategorySelect } from '@/components/log/meal-groups';
+import { LogDateAndCategory } from '@/components/log/meal-groups';
+import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
-  Calendar,
   Check,
   Pencil,
   RefreshCw,
@@ -578,7 +578,7 @@ function EditLogEntryContent({
       const updated: FoodLogEntry = {
         id: entry.id,
         date: logDate.trim() || entry.date,
-        mealSlot,
+        mealSlot: resolveNewMealSlot(mealSlot),
         foodId: entry.foodId,
         name: directMacroEdit ? directName.trim() || entry.name : entry.name,
         source: entry.source,
@@ -682,6 +682,7 @@ function EditLogEntryContent({
           onSubmit={handleSubmit}
           className="pt-4 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain"
         >
+          <LogDateAndCategory date={logDate} onDateChange={setLogDate} category={mealSlot} onCategoryChange={setMealSlot} />
           {/* Portion Card */}
           <div className="bg-surface-sub border border-border rounded-2xl p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -990,27 +991,8 @@ function EditLogEntryContent({
             )}
           </div>
 
-          {/* Log Date & Note */}
-          <div className="space-y-3">
-            <MealCategorySelect value={mealSlot} onChange={setMealSlot} />
-            <div className="bg-surface-sub border border-border rounded-xl p-3 flex items-center justify-between gap-3">
-              <label
-                htmlFor="edit-entry-date"
-                className="flex items-center gap-2 text-xs font-semibold text-foreground shrink-0"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                <span>Log Date</span>
-              </label>
-              <input
-                id="edit-entry-date"
-                aria-label="Log date"
-                type="date"
-                value={logDate}
-                onChange={(e) => setLogDate(e.target.value)}
-                className="px-2.5 py-1.5 text-base sm:text-xs font-medium tabular-nums rounded-lg bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
-              />
-            </div>
-
+          {/* Note */}
+          <div>
             <div className="bg-surface-sub border border-border rounded-xl p-3 space-y-1.5">
               <label
                 htmlFor="edit-entry-note"

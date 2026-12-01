@@ -280,8 +280,11 @@ describe('FoodSearchDrawer component', () => {
     // Scaled protein should be 22.5 * 2 = 45g
     expect(screen.getByText('45g')).toBeInTheDocument();
 
-    const category = screen.getByLabelText('Meal category');
+    const category = screen.getByRole('combobox', { name: 'Meal category' });
     expect(category).toHaveValue('lunch');
+    expect(screen.getByRole('option', { name: 'Auto' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Log date'), { target: { value: '2026-11-18' } });
+    expect(fireEvent.keyDown(category, { key: 'Enter' })).toBe(true);
     fireEvent.change(category, { target: { value: 'dinner' } });
     // Log food
     const logButton = screen.getByRole('button', { name: /log food/i });
@@ -296,6 +299,7 @@ describe('FoodSearchDrawer component', () => {
     expect(logged.amount).toBe(200);
     expect(logged.unit).toBe('g');
     expect(logged.mealSlot).toBe('dinner');
+    expect(logged.date).toBe('2026-11-18');
     expect(logged.nutritionSnapshot.calories).toBe(240);
     expect(logged.nutritionSnapshot.protein).toBe(45);
     expect(logged.nutritionSnapshot.micros.potassiumMg).toBe(700);

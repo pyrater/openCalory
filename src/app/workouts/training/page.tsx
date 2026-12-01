@@ -13,12 +13,12 @@ import { RoutineEditorSheet } from "@/components/training/routine-editor-sheet";
 import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
 import { useExerciseNames } from "@/components/training/use-exercise-names";
-import { WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
+import { GarminWorkoutSync, WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
 import { useWorkouts } from "@/components/workouts/use-workouts";
 import { WorkoutHistory, type HistoryEntry } from "@/components/workouts/workout-history";
 import type { ManualWorkout } from "@/lib/workouts/model";
 import { db } from "@/lib/training/training-db";
-import { FREE_SESSION_TITLE, sessionTitle } from "@/lib/training/session-title";
+import { sessionTitle } from "@/lib/training/session-title";
 import { computeVolumeKg, createRoutine, deleteSession, startSession } from "@/lib/training/repo";
 import { WEEKDAY_ORDER, WEEKDAY_SHORT, formatShortDateEs } from "@/lib/training/weekdays";
 import { getWeekdayKey } from "@/lib/nutrition/goals";
@@ -114,6 +114,7 @@ function TrainingDashboard() {
           </header>
         </StaggerItem>
 
+        {tab === "history" && <StaggerItem><GarminWorkoutSync state={workoutState} /></StaggerItem>}
         <StaggerItem>
           <SegmentedControl<Tab>
             role="tablist"
@@ -133,7 +134,7 @@ function TrainingDashboard() {
           />
         </StaggerItem>
 
-        {tab !== "routines" && (
+        {tab === "history" && (
           <WorkoutActivityLog state={workoutState} editor={workoutEditor} setEditor={setWorkoutEditor} onSaved={() => setTab("history")} />
         )}
         {tab === "history" && (
@@ -171,7 +172,7 @@ function TrainingDashboard() {
               </h2>
               {todaysRoutines.length === 0 ? (
                 <p className="text-sm text-muted-foreground mt-2">
-                  No routine scheduled today. Rest or start a free session.
+                  No routine scheduled today. Rest or log a workout.
                 </p>
               ) : (
                 <ul className="mt-2 space-y-2">
@@ -199,9 +200,9 @@ function TrainingDashboard() {
                 type="button"
                 disabled={Boolean(activeSession)}
                 onClick={() => void begin(null)}
-                className="mt-3 w-full h-11 rounded-full liquid-pill-glass text-sm font-semibold disabled:opacity-40"
+                className="mt-3 flex w-full h-11 items-center justify-center gap-1.5 rounded-full liquid-pill-glass text-sm font-semibold disabled:opacity-40"
               >
-                {FREE_SESSION_TITLE}
+                <Plus className="size-4" aria-hidden="true" /> Log a workout
               </button>
             </section>
 

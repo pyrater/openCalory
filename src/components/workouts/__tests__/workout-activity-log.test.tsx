@@ -13,13 +13,14 @@ function LogAndHistory() {
   const [editor, setEditor] = useState<ManualWorkout | 'new' | null>(null);
   const state = { workouts, save, remove, garminConnected: false, loading: false, busy: false, error: '', importGarmin: vi.fn(), setError: vi.fn() };
   return <>
+    <button type="button" onClick={() => setEditor('new')}>Open workout editor</button>
     <WorkoutActivityLog state={state} editor={editor} setEditor={setEditor} />
     <WorkoutHistory entries={workouts.map(workout => ({ workout, date: workout.date }))} renderSession={() => null} onEdit={setEditor} onDelete={remove} />
   </>;
 }
 function openLog() {
   render(<LogAndHistory />);
-  fireEvent.click(screen.getByRole('button', { name: 'Log a workout' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open workout editor' }));
 }
 
 beforeEach(async () => {

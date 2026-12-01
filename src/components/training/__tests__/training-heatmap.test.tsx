@@ -98,7 +98,7 @@ describe('Calendario anual de entrenos', () => {
     expect(cell).toHaveAttribute('data-level', '1');
     await waitFor(() => expect(screen.getByText(/1 training day/)).toBeInTheDocument());
     fireEvent.click(cell);
-    expect(screen.getByText(/Free session · 2 sets · 800 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/Strength · 2 sets · 800 kg/)).toBeInTheDocument();
   });
 
   it('lights a single day for manual and Garmin workouts even without sets', () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId } from "react";
+import React, { useId, useRef } from "react";
 import { motion } from "motion/react";
 import { SPRING_PILL, isTestEnvironment } from "@/lib/motion";
 
@@ -8,6 +8,7 @@ export interface SegmentedOption<T extends string> {
   value: T;
   label: React.ReactNode;
   id?: string;
+  panelId?: string;
   ariaLabel?: string;
   icon?: React.ComponentType<{ className?: string }>;
   activeThumbClassName?: string;
@@ -45,6 +46,7 @@ export function SegmentedControl<T extends string>({
   thumbClassName = "bg-foreground",
 }: SegmentedControlProps<T>) {
   const controlId = useId();
+  const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const isTest = isTestEnvironment();
 
   return (
@@ -54,18 +56,34 @@ export function SegmentedControl<T extends string>({
       data-testid={dataTestId}
       className={`relative inline-flex items-center rounded-full liquid-input-well ${className}`}
     >
-      {options.map((opt) => {
+      {options.map((opt, index) => {
         const isSelected = opt.value === value;
         const Icon = opt.icon;
         const resolvedThumbClass = opt.activeThumbClassName ?? thumbClassName;
         const a11yProps =
           role === "tablist"
-            ? { role: "tab" as const, "aria-selected": isSelected }
+            ? {
+                role: "tab" as const,
+                "aria-selected": isSelected,
+                "aria-controls": opt.panelId,
+                tabIndex: isSelected ? 0 : -1,
+                onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+                  const count = options.length;
+                  const next = event.key === "ArrowRight" ? (index + 1) % count
+                    : event.key === "ArrowLeft" ? (index + count - 1) % count
+                    : event.key === "Home" ? 0 : event.key === "End" ? count - 1 : null;
+                  if (next === null) return;
+                  event.preventDefault();
+                  tabButtons.current[next]?.focus();
+                  onChange(options[next].value);
+                },
+              }
             : { "aria-pressed": isSelected };
 
         return (
           <button
             key={opt.value}
+            ref={role === "tablist" ? (button) => { tabButtons.current[index] = button; } : undefined}
             id={opt.id}
             type="button"
             aria-label={opt.ariaLabel}
