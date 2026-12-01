@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- The offline catalog worker now bundles separately and is verified at build time. It supports Safari's OPFS sync handles, handles already-decompressed downloads, and can reopen a downloaded catalog without an internet connection.
+- Stalled catalog workers release their storage handles, and Settings offers **Retry Offline Sync**. A server catalog error no longer prevents search from trying online providers.
+
+### Changed
+- The bundled catalog downloads from a versioned static URL on the same host. Custom `FOOD_CATALOG_DIR` catalogs still download through the API. The manifest route no longer loads the database client.
+- The service worker caches the worker and SQLite WASM, not the duplicate catalog archive or authenticated responses.
+
 ## [v0.2.6] - 2026-11-25
 
 ### Added
