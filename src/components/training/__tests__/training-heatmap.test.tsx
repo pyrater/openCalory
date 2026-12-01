@@ -22,35 +22,29 @@ describe('Calendario anual de entrenos', () => {
     expect([0, 1, 8, 9, 15, 16, 22, 23].map(activityLevel)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
   });
 
-  it.each([[2026, 365], [2028, 366]])('shows every date of %i in Monday-first month grids', (year, count) => {
-    const months = buildYearGrid(`${year}-02-15`);
-    const dates = months.flat(2).filter(Boolean);
-    expect(months).toHaveLength(12);
-    expect(new Set(dates).size).toBe(count);
-    expect(dates).toHaveLength(count);
-    expect(dates[0]).toBe(`${year}-01-01`);
-    expect(dates.at(-1)).toBe(`${year}-12-31`);
-    expect(dates.includes(`${year}-02-29`)).toBe(count === 366);
-    expect(months[0].flat().indexOf(`${year}-01-01`)).toBe(year === 2026 ? 3 : 5);
+  it('keeps the rolling 53 Monday-first weeks with no future days', () => {
+    const grid = buildYearGrid('2026-12-02');
+    expect(grid).toHaveLength(53);
+    expect(grid[0][0]).toBe('2025-12-01');
+    expect(grid[52]).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', null, null, null, null]);
   });
 
-  it('renders all English months with the local current day marked even without workouts', async () => {
+  it('keeps the Consistency heatmap and uses English month and weekday labels', async () => {
     vi.setSystemTime(new Date(2028, 1, 29, 12));
     render(<TrainingHeatmap />);
     const calendar = await screen.findByRole('region', { name: 'Training calendar' });
-    const monthLabels = within(calendar).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent);
-    expect(monthLabels).toEqual(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
-    expect(calendar.querySelectorAll('time')).toHaveLength(366);
-    expect(calendar.querySelector('[aria-current="date"]')).toHaveAttribute('datetime', '2028-02-29');
-    expect(calendar.querySelectorAll('[aria-current="date"]')).toHaveLength(1);
-    expect(calendar.querySelector('time[datetime="2028-12-31"]')).toHaveTextContent('31');
-    expect(within(calendar).getByText('0 training days in 2028')).toBeVisible();
+    expect(within(calendar).getByRole('heading', { name: 'Consistency' })).toBeVisible();
+    expect(within(calendar).getByText('0 training days in the last year')).toBeVisible();
+    for (const label of ['Jan', 'Apr', 'Aug', 'Dec', 'M', 'W', 'F', 'S']) {
+      expect(within(calendar).getAllByText(label)[0]).toBeVisible();
+    }
+    expect(within(calendar).queryByText(/^(ene|abr|ago|dic|L|X|V|D)$/)).not.toBeInTheDocument();
   });
 
-  it('counts only current-year dates through today without resetting an ongoing weekly streak', () => {
+  it('keeps workouts from the previous December in the rolling totals and streaks', () => {
     const activity = days('2025-12-22', '2025-12-29', '2026-01-01', '2026-01-03');
     expect(computeActivityStats(activity, '2026-01-02')).toMatchObject({
-      daysTrained: 1, thisWeek: 2, currentWeekStreak: 2, bestWeekStreak: 2,
+      daysTrained: 3, thisWeek: 2, currentWeekStreak: 2, bestWeekStreak: 2,
     });
   });
 

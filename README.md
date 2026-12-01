@@ -105,7 +105,7 @@ Open **Workouts** to train or resume an active session. These features were adap
 - **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
 - **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
 - **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
-- **Yearly activity heatmap:** See every day from January 1 through December 31. Today is outlined, and completed training sets color the dates. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
+- **Training consistency heatmap:** Scroll through the past year of training in a compact grid of weekly columns. Today is outlined, and completed training sets color the squares. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
 
 In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. The **History** tab shows completed sessions alongside standalone workouts and Garmin activities. Activities logged inside a session appear only within that session. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
 

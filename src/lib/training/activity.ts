@@ -51,20 +51,18 @@ export function buildDailyActivity(
   return days;
 }
 
-/** Twelve month grids with Monday-first rows and blanks only outside each month. */
-export function buildYearGrid(today: string): Array<Array<Array<string | null>>> {
-  const year = Number(today.slice(0, 4));
-  return Array.from({ length: 12 }, (_, month) => {
-    const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
-    const leading = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
-    const count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    return Array.from({ length: Math.ceil((leading + count) / 7) }, (_, week) =>
-      Array.from({ length: 7 }, (_, weekday) => {
-        const day = week * 7 + weekday - leading + 1;
-        return day < 1 || day > count ? null : `${prefix}-${String(day).padStart(2, '0')}`;
-      })
-    );
-  });
+/**
+ * Columnas de semanas (lunes a domingo) que terminan en la semana de `today`.
+ * Los días futuros son `null`.
+ */
+export function buildYearGrid(today: string, weeks = 53): Array<Array<string | null>> {
+  const firstMonday = addDaysIso(startOfWeekIso(today), -7 * (weeks - 1));
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => {
+      const date = addDaysIso(firstMonday, w * 7 + d);
+      return date > today ? null : date;
+    })
+  );
 }
 
 export interface ActivityStats {
@@ -78,9 +76,10 @@ export interface ActivityStats {
 
 export function computeActivityStats(
   activity: Map<string, DayActivity>,
-  today: string
+  today: string,
+  weeks = 53
 ): ActivityStats {
-  const from = `${today.slice(0, 4)}-01-01`;
+  const from = addDaysIso(startOfWeekIso(today), -7 * (weeks - 1));
   const thisMonday = startOfWeekIso(today);
   const trainedWeeks = new Set<string>();
   let daysTrained = 0;
