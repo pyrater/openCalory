@@ -100,7 +100,7 @@ If Garmin Connect is linked, use **Sync Garmin** to import recorded workouts. Ga
 
 ### Strength Training
 
-Open **Workouts** or use the strength card on the Dashboard to train or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
+Open **Workouts** to train or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
 
 - **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
 - **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
@@ -115,7 +115,7 @@ Choose **Meal Prep** (formerly **Recipes**) from the main menu. The same page (`
 
 - **Recipes:** Select **New Recipe** to build a reusable, multi-ingredient recipe. Set the cooked weight for yield and use the portion picker when logging.
 - **Custom Foods:** Select **Create Custom Food** to save a reusable food or barcode product. Use nutrition label OCR to fill in nutrition facts from a photo.
-- **Pantry & Meal Plan:** Track ingredients and plan meals around what you have. The Dashboard shortcut and old `/pantry` bookmarks both open this tab (`/recipes?tab=pantry`).
+- **Pantry & Meal Plan:** Track ingredients and plan meals around what you have. Old `/pantry` bookmarks still open this tab (`/recipes?tab=pantry`).
 
 #### Pantry and AI Meal Planning
 
