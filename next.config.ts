@@ -12,6 +12,9 @@ function catalogWorkerHash() {
 }
 
 const workerHash = catalogWorkerHash();
+const catalogManifest = "./public/data/catalog-manifest.json";
+const catalogArchive = "./public/data/food-catalog.db.gz";
+const catalogFiles = [catalogManifest, catalogArchive];
 
 const nextConfig: NextConfig = {
   ...(process.env.DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
@@ -25,11 +28,16 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
   },
+  // Docker copies public/ separately; other builds retain the archive in the
+  // manifest trace because the route checks that it exists before advertising it.
+  ...(process.env.DOCKER_BUILD === "1" ? {
+    outputFileTracingExcludes: { "/api/foods/manifest": [catalogArchive] },
+  } : {}),
   outputFileTracingIncludes: {
-    "/api/foods/**": [
-      "./public/data/food-catalog.db.gz",
-      "./public/data/catalog-manifest.json",
-    ],
+    "/api/foods/manifest": process.env.DOCKER_BUILD === "1" ? [catalogManifest] : catalogFiles,
+    "/api/foods/catalog": catalogFiles,
+    "/api/foods/search": catalogFiles,
+    "/api/foods/barcode/**": catalogFiles,
   },
   turbopack: {
     rules: {
