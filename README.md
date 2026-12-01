@@ -15,6 +15,7 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 | **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
 | **Workout logging** | Log cardio and strength workouts, estimate calories burned from a built-in activity catalog, or import workouts from Garmin Connect. See [Workout Logging](#workout-logging). |
 | **Calories by meal** | Assign foods to Breakfast, Lunch, Dinner, or Snack. Both the Dashboard and Food Log list foods by meal and show calorie subtotals for the selected day. See [Meal Breakdown](#meal-breakdown). |
+| **Meal sharing** | Send a link to a whole meal, one food, or selected foods. The recipient previews the portions and nutrition and can copy them into their own Food Log. See [Share a meal or food](#share-a-meal-or-food). |
 | **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
 | **Meal Prep** | Manage recipes, custom foods, and your pantry from one menu. The pantry and AI meal planner were **Adapted from NachoFit**. See [Meal Prep](#meal-prep). |
 | **Local diary sync protection · Adapted from NachoFit** | Keep browser data and pending changes when the server reports that persistent storage is not configured. [Source](https://github.com/rnachoc/NachoFit/commit/31e1288). |
@@ -135,9 +136,13 @@ The **Dashboard** and **Food Log** show the foods and calorie subtotal for each 
 
 #### Share a meal or food
 
-In **Food Log**, tap the share icon on a meal heading, or expand a food and tap **Share**. You can also use **Share selected** in multi-select mode. Choose **Copy link** and send it in a message. The recipient opens it on the same openCalory instance, signs into their own profile if prompted, chooses a date and meal category, then taps **Add to my Food Log**.
+1. In **Food Log**, tap the share icon beside a meal heading to share the whole meal. To share one food, expand its entry and tap **Share**. For a custom selection, select the entries and tap **Share selected**.
+2. Tap **Copy link** and send it privately. If automatic copying is blocked, copy the URL from the **Share link** field.
+3. The recipient opens the link on the same openCalory instance and signs into their own profile if prompted. In **Review shared meal**, they check the portions and nutrition, choose a **Log date** and **Meal category**, then tap **Add to my Food Log**. Nothing is added until they confirm.
 
-The link contains the selected food names, portions, and nutrition snapshot, but not notes, account identifiers, or other diary entries. Anyone with the link can read that snapshot; the link does not expire, so only send it to someone you trust. The saved entries are independent copies.
+The saved foods are independent copies in the recipient’s log and sync like other food entries when sync is enabled. Edits or deletions won’t change the sender’s log. A link can hold up to 24 foods, but entries with more nutrition detail may need to be split across links.
+
+**Privacy:** Anyone with the link can read the selected food names, portions, meal category, and nutrition. Links don’t expire. They don’t include diary notes, the original log date, account identifiers, or the rest of the diary.
 
 ---
 
@@ -191,9 +196,9 @@ Next.js Server (Route Handlers)
 src/
 ├── app/
 │   ├── page.tsx                  # Dashboard (daily arc, macros, micronutrients, pace, heatmap)
-│   ├── log/page.tsx              # Food diary & date navigation
+│   ├── log/page.tsx              # Food diary, date navigation & meal sharing
 │   ├── trends/page.tsx           # Weight & intake trends, adaptive TDEE, weekly check-in
-│   ├── recipes/page.tsx          # Custom foods & recipe manager
+│   ├── recipes/page.tsx          # Meal Prep: recipes, custom foods & pantry planning
 │   ├── settings/page.tsx         # Goals calculator, themes, sync/AI status, catalog & backup
 │   └── api/                      # Next.js Route Handlers (ai, auth, db, foods, off, usda, weight)
 ├── components/                   # Feature-grouped UI components & drawers
@@ -232,7 +237,7 @@ You can self-host openCalory in three ways: **Node.js**, **Docker Compose**, or 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/NathanP278/openCalory.git
+git clone https://github.com/pyrater/openCalory.git
 cd openCalory
 
 # 2. Install dependencies
@@ -259,7 +264,7 @@ The included `Dockerfile` and `docker-compose.yml` build a lean Next.js standalo
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/NathanP278/openCalory.git
+git clone https://github.com/pyrater/openCalory.git
 cd openCalory
 
 # 2. (Optional) Configure environment variables
@@ -383,6 +388,8 @@ npm run build       # Build for production
 ## Contributing
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidelines, core principles, and pull request expectations.
+
+See the [project roadmap](todo.md) for planned and deferred work.
 
 ## License
 
