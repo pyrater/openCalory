@@ -86,7 +86,13 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
 
-  useEffect(() => () => activeRequest.current?.abort(), [open, effectiveDate]);
+  useEffect(() => () => {
+    const request = activeRequest.current;
+    if (!request) return;
+    activeRequest.current = null;
+    request.abort();
+    setIsGenerating(false);
+  }, [open, effectiveDate]);
 
   const fallbackGoals: UserGoals = useMemo(
     () => ({
@@ -142,6 +148,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
     const signal = AbortSignal.any([request.signal, deadline.signal]);
     let connectionTimer: ReturnType<typeof setTimeout> | undefined;
     const watchConnection = () => {
+      if (signal.aborted) return;
       clearTimeout(connectionTimer);
       connectionTimer = setTimeout(() => deadline.abort(), MEAL_SCAN_TEXT_START_MS + 15_000);
     };
@@ -153,11 +160,13 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
     try {
       // Ensure live Dexie data is used even if clicked immediately after mount before useLiveQuery settles
       let summaryToUse = dailySummary;
+      let profile = userGoals?.profile;
       if (logs === undefined || userGoals === undefined) {
         const [freshLogs, freshGoals] = await Promise.all([
           db.foodLogs.where('date').equals(effectiveDate).toArray(),
           db.userGoals.get('active'),
         ]);
+        profile = freshGoals?.profile;
         const effectiveGoals = resolveGoalsForDate(
           freshGoals ?? fallbackGoals,
           effectiveDate
@@ -182,8 +191,12 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         body: JSON.stringify({
           remaining: remainingPayload,
           preferencePrompt: preferencePrompt.trim() || undefined,
+          dietaryPreferences: profile?.dietaryPreferences,
+          allergies: profile?.allergies,
+          dietaryNote: profile?.dietaryNote,
         }),
       });
+      signal.throwIfAborted();
 
       const { status, data } = await readAiProgressResult<{ ideas?: AiMealIdea[] }>(res, (phase, chunks) => {
         if (signal.aborted) return;
@@ -220,8 +233,10 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
       setErrorMsg(msg);
     } finally {
       clearTimeout(connectionTimer);
-      activeRequest.current = null;
-      setIsGenerating(false);
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
+        setIsGenerating(false);
+      }
     }
   };
 
@@ -436,6 +451,10 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
                 </>
               )}
             </button>
+            <p className="text-xs text-muted-foreground">
+              Generation sends your remaining targets, preferences and saved dietary details to your configured AI provider.
+              Always check ingredients and labels for allergens; AI suggestions are not verified for allergy safety.
+            </p>
             <span role="status" className="sr-only">{isGenerating ? generationProgress : ''}</span>
           </form>
 

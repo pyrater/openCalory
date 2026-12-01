@@ -45,14 +45,15 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Upstream commit tracker
 
-This tracks selective ports, not a wholesale merge. Source and fork links pin exact commits. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation.
+This tracks selective ports, not a wholesale merge. Source links pin exact commits. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation.
 
 **[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** reviewed through [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a), against fork code at [`93cd74f`](https://github.com/pyrater/openCalory/commit/93cd74f15407b7e4c622078d54a1e22052f6f82a). Catalog ports came from [upstream PR #7](https://github.com/NathanP278/openCalory/pull/7).
 
-| Source commit(s) | Fork commit(s) | What landed |
+| Source commit(s) | Fork reference | What landed |
 | --- | --- | --- |
+| [`404b370`](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [`65b142c`](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: saved dietary preferences and immediate retry after closing the drawer. Existing streaming and timeouts are unchanged. |
 | [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | [`cda018a`][upstream-port] | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
-| [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs. Dietary preferences are saved with the profile but are not passed to AI meal generation. |
+| [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs; dietary preferences are saved with the profile. |
 | [`509c29f`](https://github.com/NathanP278/openCalory/commit/509c29f1777505b929118278beaa695df69d28c1), [`e9f69f7`](https://github.com/NathanP278/openCalory/commit/e9f69f739bfedc2bfd0f9672343c7d99afa33f83), [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a) | [`cda018a`][upstream-port] | Local-Only for single-user installs. Server-enforced mode keeps the bundled catalog and session checks available and is incompatible with household mode. |
 | [`b40bea6`](https://github.com/NathanP278/openCalory/commit/b40bea6448341f6429e159b16980877d60d2cf71) | [`cda018a`][upstream-port] | Apple Health Shortcut imports and export filtering. Household writes require a profile-scoped key; manual and Garmin entries remain separate. |
 | [`3f9954c`](https://github.com/NathanP278/openCalory/commit/3f9954c72c1bbc16a1474a084e4d8d8f0d7a87d0) | [`97d4a85`](https://github.com/pyrater/openCalory/commit/97d4a8510e4d58e3789bc6f3d2b5b57fcac78e88) | Cherry-picked: worker detection, Safari OPFS handles, and gzip detection. |
@@ -121,7 +122,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 - **Optional AI Vision & Meal Assistant (Human-in-the-Loop):**
   - **AI Meal Photo Scan:** Snap or upload a meal photo to break it into estimated ingredients, adjust gram weights, or swap items against verified food entries before logging.
   - **Nutrition Label OCR:** Scan nutrition facts panels to auto-populate custom food entries.
-  - **AI Meal Ideas:** From the dashboard, generate meals that fit your remaining daily macros. Watch the progress on the Generate Meal Ideas button, then choose **Review & Log** to check the ingredients before adding anything to your diary.
+  - **[AI Meal Ideas](#ai-meal-ideas):** Generate meals for your remaining daily macros using your saved dietary preferences, then review the ingredients before logging.
   - **Multi-Provider Failover:** Works with any OpenAI-compatible API (OpenRouter, OpenAI, Gemini OpenAI-compat, Ollama, etc.) with optional fallback keys and models.
 - **Trends & Adaptive TDEE:** Weight trend smoothing, intake trends, weekly calorie bank, estimated adaptive TDEE, and weekly target check-ins.
 - **Optional Cross-Device Sync & Auth Gate:** Hybrid IndexedDB + SQLite/Turso sync with tombstone deletion tracking and an optional passphrase lock (`SYNC_ACCESS_KEY`).
@@ -137,9 +138,17 @@ Under **Logged Entries** on Home or Food Log, choose **Timeline** for a single l
 
 Adapted from [upstream’s diary view](https://github.com/NathanP278/openCalory/commit/06934fa).
 
+### AI Meal Ideas
+
+Open **AI Meal Ideas** from the dashboard, optionally add preferences or pantry ingredients, and select **Generate Meal Ideas**. Close the drawer to cancel in-progress generation; reopen it to try again. Select **Review & Log** on an idea and check the ingredients and portions before confirming.
+
+Generating sends your remaining macro targets, request notes, and saved eating styles, ingredients to avoid, and dietary note to your configured AI provider. AI suggestions are not verified for allergy safety. Check ingredients, product labels, and cross-contact risks independently.
+
+**Adapted from [NathanP278/openCalory](https://github.com/NathanP278/openCalory):** [saved dietary preferences](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387) and [cancel/retry fix](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa). The fork keeps its existing AI timeout behavior.
+
 ### Guided Setup and Local-Only Mode
 
-On a new diary, guided setup can open after the app loads. Reopen it from **Settings → Targets → Guided nutrition setup**. Review the proposed targets before choosing **Start Tracking**. The wizard saves targets and profile details to the diary; it does not enforce dietary restrictions in AI-generated meals.
+On a new diary, guided setup can open after the app loads. Reopen it from **Settings → Targets → Guided nutrition setup**. Review the proposed targets before choosing **Start Tracking**. The wizard saves targets and profile details to the diary. Saved dietary preferences guide [AI Meal Ideas](#ai-meal-ideas) but do not enforce dietary restrictions.
 
 On a single-user instance, **Settings → Sync & AI → Local-Only Mode** pauses this browser’s sync and integrations. To allow live food or barcode lookups separately, turn on **Allow online food & barcode search**. This setting does not erase copies already on the server. Export a backup before clearing browser storage or moving devices.
 

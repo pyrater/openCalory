@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import {
   AiMealIdeaSchema,
   AiMealIdeasResponseSchema,
@@ -305,6 +305,9 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         body: JSON.stringify({
           remaining: { calories: 500, protein: 50, carbs: 50, fat: 12, fiber: 8 },
           preferencePrompt: 'High protein, 10 min prep, use chicken and rice',
+          dietaryPreferences: ['high_protein', null],
+          allergies: ['tree_nuts'],
+          dietaryNote: ' No cilantro ',
         }),
       });
 
@@ -318,6 +321,9 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
       const promptContent = upstreamPayload.messages[0].content as string;
       expect(promptContent).toContain('500');
       expect(promptContent).toContain('High protein, 10 min prep, use chicken and rice');
+      expect(promptContent).toContain('Saved eating styles: High protein.');
+      expect(promptContent).toContain('Saved ingredients to avoid: Tree nuts.');
+      expect(promptContent).toContain('Saved dietary note: No cilantro.');
 
       const data = await res.json();
       expect(data.ideas).toHaveLength(1);
@@ -330,6 +336,33 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   });
 
   describe('AiMealIdeasDrawer & HITL Handoff', () => {
+    it('allows an immediate retry after closing, without letting the retired request reset it', async () => {
+      const first = Promise.withResolvers<Response>();
+      const retry = Promise.withResolvers<Response>();
+      const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+        .mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise);
+      vi.stubGlobal('fetch', fetchMock);
+      const drawer = (open: boolean) => <AiMealIdeasDrawer open={open} date="2026-11-20" onClose={() => {}} />;
+      const { rerender } = render(drawer(true));
+      fireEvent.click(screen.getByRole('button', { name: /generate meal ideas/i }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+      rerender(drawer(false));
+      expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+      rerender(drawer(true));
+      fireEvent.click(screen.getByRole('button', { name: /generate meal ideas/i }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+      await act(async () => first.resolve(Response.json({ error: 'Retired request' }, { status: 401 })));
+      expect(screen.getByRole('button', { name: /waiting for ai service/i })).toBeDisabled();
+      expect(useLoggerStore.getState().syncAuthLocked).toBe(false);
+      expect(screen.queryByText('Retired request')).not.toBeInTheDocument();
+
+      retry.resolve(Response.json({ ideas: [{ title: 'Retry meal', items: [] }] }));
+      expect(await screen.findByText('Retry meal')).toBeVisible();
+      expect(screen.getByRole('button', { name: /generate meal ideas/i })).toBeEnabled();
+    });
+
     it('shows real provider progress before displaying meal ideas', async () => {
       process.env.AI_BASE_URL = 'https://ai.example.test/v1';
       process.env.AI_API_KEY = 'test-key';
@@ -373,6 +406,11 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         fatG: 65,
         fiberG: 30,
         weeklyCyclingEnabled: true,
+        profile: {
+          sex: 'female', age: 40, weightKg: 70, heightCm: 170,
+          activityMultiplier: 1.2, goalDeltaKcal: 0, proteinPerKg: 1.8,
+          dietaryPreferences: ['vegetarian'], allergies: ['peanuts'], dietaryNote: 'No cilantro',
+        },
         weeklySchedule: {
           mon: { calories: 1900, proteinG: 150, carbsG: 180, fatG: 60, fiberG: 28 },
           tue: { calories: 1900, proteinG: 150, carbsG: 180, fatG: 60, fiberG: 28 },
@@ -506,6 +544,10 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         fiber: 12,
       });
       expect(sentBody.preferencePrompt).toBe('High protein lutong bahay');
+      expect(sentBody.dietaryPreferences).toEqual(['vegetarian']);
+      expect(sentBody.allergies).toEqual(['peanuts']);
+      expect(sentBody.dietaryNote).toBe('No cilantro');
+      expect(sentBody).not.toHaveProperty('profile');
 
       // Click "Review & Log" on idea 1
       const reviewButtons = screen.getAllByRole('button', { name: /review & log/i });

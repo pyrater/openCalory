@@ -15,9 +15,16 @@ import {
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { MEAL_SLOTS } from '@/lib/pantry/model';
+import { ONBOARDING_ALLERGY_PRESETS, ONBOARDING_DIETARY_PRESETS } from '@/lib/nutrition/onboarding';
 
 function isFiniteNumber(val: unknown): val is number {
   return typeof val === 'number' && Number.isFinite(val);
+}
+
+function presetLabels(value: unknown, presets: readonly { id: string; label: string }[]): string {
+  if (!Array.isArray(value)) return '';
+  const selected = new Set(value.slice(0, 20));
+  return presets.filter(({ id }) => selected.has(id)).map(({ label }) => label).join(', ');
 }
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
@@ -41,11 +48,14 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     );
   }
 
-  const { remaining, preferencePrompt, preference, planSlots } = body as {
+  const { remaining, preferencePrompt, preference, planSlots, dietaryPreferences, allergies, dietaryNote } = body as {
     remaining?: unknown;
     preferencePrompt?: unknown;
     preference?: unknown;
     planSlots?: unknown;
+    dietaryPreferences?: unknown;
+    allergies?: unknown;
+    dietaryNote?: unknown;
   };
 
   if (planSlots !== undefined && (!Array.isArray(planSlots) || !planSlots.length ||
@@ -93,6 +103,9 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
         ? preference
         : '';
   const trimmedPreference = rawPref.trim().slice(0, 4000);
+  const eatingStyles = presetLabels(dietaryPreferences, ONBOARDING_DIETARY_PRESETS);
+  const avoidIngredients = presetLabels(allergies, ONBOARDING_ALLERGY_PRESETS);
+  const savedNote = typeof dietaryNote === 'string' ? dietaryNote.trim().slice(0, 140) : '';
 
   const config = getServerAiConfig();
   if (!config.isConfigured) {
@@ -107,9 +120,12 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     Array.isArray(planSlots)
       ? `Generate exactly ${planSlots.length} practical meals in this order: ${planSlots.join(', ')}. The combined budget for these meals is ${safeRemaining.calories} kcal, ${safeRemaining.protein}g protein, ${safeRemaining.carbs}g carbs, ${safeRemaining.fat}g fat, ${safeRemaining.fiber}g fiber. Return an explicit slot field on each meal, using the exact requested category. When inventory is provided, prioritize those ingredients and keep extra purchases minimal.`
       : `Generate 3 to 4 practical, delicious whole-food and Filipino-friendly meal ideas tailored to fit this remaining daily macro budget: ${safeRemaining.calories} kcal, ${safeRemaining.protein}g protein, ${safeRemaining.carbs}g carbs, ${safeRemaining.fat}g fat, ${safeRemaining.fiber}g fiber.`,
+    avoidIngredients ? `Saved ingredients to avoid: ${avoidIngredients}. Exclude these even if the pantry or request notes list them. Do not claim any meal is safe for allergies.` : '',
+    eatingStyles ? `Saved eating styles: ${eatingStyles}.` : '',
+    savedNote ? `Saved dietary note: ${savedNote}.` : '',
     trimmedPreference
       ? `USER PREFERENCE / PANTRY NOTES (honor closely): "${trimmedPreference}".`
-      : 'Include a practical mix of high-protein lutong bahay / Filipino-friendly staples and quick whole-food meals.',
+      : 'Include a practical mix of high-protein lutong bahay / Filipino-friendly staples and quick whole-food meals that fit any saved dietary preferences.',
     'Decompose each meal idea into non-overlapping whole-food/ingredient components with realistic gram weights so the summed items closely fit the remaining macro budget.',
     'For each idea provide: title (non-empty string), prepMinutes (number >= 0), summary (short 1-sentence description), and items[] where each item MUST have name, grams (>0), per100g (calories, protein, carbs, fat, fiber in g), and microsPer100g (sodiumMg, potassiumMg, calciumMg, ironMg, magnesiumMg, zincMg, vitaminAMcg, vitaminCMg, vitaminDMcg, vitaminB6Mg, vitaminB12Mcg, folateMcg, sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG per 100g).',
     'Always estimate non-zero vitamins, minerals, and extended nutrients (sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG) in microsPer100g; only omit keys equal to 0.',
