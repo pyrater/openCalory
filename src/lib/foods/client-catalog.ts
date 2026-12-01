@@ -144,10 +144,11 @@ async function readCachedManifestFromOpfs(
   }
 }
 
-function createDefaultBrowserWorker(): WorkerLike {
+function createDefaultBrowserWorker(manifest?: CatalogManifest): WorkerLike {
   // Load the prebundled module directly; the Next worker bootstrap can stall
   // before the catalog worker registers its message handler.
-  const hash = process.env.NEXT_PUBLIC_CATALOG_WORKER_HASH;
+  const hash = process.env.NEXT_PUBLIC_CATALOG_WORKER_HASH?.trim()
+    || manifest?.sha256.replace(/[^a-f0-9]/gi, '').slice(0, 12);
   const url = hash ? `/wasm/catalog-worker.js?v=${encodeURIComponent(hash)}` : '/wasm/catalog-worker.js';
   return new Worker(url, { type: 'module' }) as unknown as WorkerLike;
 }
@@ -476,8 +477,7 @@ export function createClientCatalogController(
 
     try {
       cleanupWorker();
-      const factory = deps.createWorker ?? createDefaultBrowserWorker;
-      const w = factory();
+      const w = deps.createWorker ? deps.createWorker() : createDefaultBrowserWorker(manifest);
       if (isStale()) {
         w.terminate();
         return;
