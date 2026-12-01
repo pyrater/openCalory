@@ -125,7 +125,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 ### Workout Logging
 
-Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength, then choose **Finish → Save and finish** to save and go straight to **Workout History**. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength. **Date** defaults to today for a new session; to log a past workout, change it before tapping **Add to session**. The date applies to the whole workout in **History** and the consistency heatmap. Choose **Finish → Save and finish** to save and go straight to **Workout History**. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
 
 Workout names update from what you log, for example `2 mi Run 23 min - 203 cal`. Tap the pencil beside the session name to rename it. Clear a custom name to return to automatic naming.
 

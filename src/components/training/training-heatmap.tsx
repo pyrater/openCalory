@@ -21,10 +21,10 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 const LEVEL_COLOR: Record<ActivityLevel, string> = {
   0: "var(--surface-sub)",
-  1: "color-mix(in srgb, var(--brand) 32%, var(--surface-sub))",
-  2: "color-mix(in srgb, var(--brand) 55%, var(--surface-sub))",
-  3: "color-mix(in srgb, var(--brand) 78%, var(--surface-sub))",
-  4: "var(--brand)",
+  1: "color-mix(in srgb, var(--primary) 55%, var(--surface-sub))",
+  2: "color-mix(in srgb, var(--primary) 70%, var(--surface-sub))",
+  3: "color-mix(in srgb, var(--primary) 85%, var(--surface-sub))",
+  4: "var(--primary)",
 };
 
 const CELL = "size-(--heat-cell) rounded-[min(3px,calc(var(--heat-cell)/4))]";
@@ -63,7 +63,7 @@ export function TrainingHeatmap({ sessions, workouts }: {
             {stats.daysTrained} {stats.daysTrained === 1 ? "training day" : "training days"} in the last year
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-brand-soft text-brand text-xs font-bold shrink-0">
+        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-primary/10 text-primary text-xs font-bold shrink-0">
           <Flame className="w-3.5 h-3.5" aria-hidden="true" />
           {stats.currentWeekStreak} {stats.currentWeekStreak === 1 ? "week" : "weeks"}
         </span>

@@ -21,13 +21,15 @@ it("converts an entered two miles to canonical distance and derives speed for ME
   fireEvent.change(screen.getByLabelText("Distance (mi)"), { target: { value: "2" } });
 
   expect(screen.getByText("Average speed: 4.00 mph")).toBeVisible();
-  expect(screen.getByLabelText("Date")).toBeDisabled();
-  expect(screen.getByText(/Session date is locked.*saved locally on this device/)).toBeVisible();
+  const date = screen.getByLabelText("Date");
+  expect(date).toBeEnabled();
+  expect(date).toHaveValue("2026-10-04");
+  fireEvent.change(date, { target: { value: "2026-10-01" } });
   fireEvent.click(screen.getByRole("button", { name: "Add workout" }));
 
   await waitFor(() => expect(onSave).toHaveBeenCalled());
   const saved = onSave.mock.calls[0][0];
-  expect(saved).toMatchObject({ date: "2026-10-04", distanceKm: 3.218688, met: 4.8 });
+  expect(saved).toMatchObject({ date: "2026-10-01", distanceKm: 3.218688, met: 4.8 });
   expect(saved.speedMph).toBeCloseTo(4, 5);
 });
 

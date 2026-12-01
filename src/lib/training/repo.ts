@@ -1,4 +1,5 @@
 import { trainingDb as db, trainingId as generateId } from '@/lib/training/training-db';
+import { sessionDurationMinutes } from './session-duration';
 import { manualWorkoutSchema, type ManualWorkout } from '@/lib/workouts/model';
 import { getTodayIsoDate } from '@/stores/logger-store';
 import type { WeekdayKey } from '@/types/nutrition';
@@ -355,13 +356,24 @@ export async function renameSession(sessionId: string, title: string): Promise<v
 }
 
 export async function saveSessionActivity(sessionId: string, activity: ManualWorkout): Promise<void> {
-  await patchSession(sessionId, (session) => {
-    if (session.status !== 'active') throw new Error('This session is already finished.');
-    const saved = manualWorkoutSchema.parse({ ...activity, date: session.date });
-    const activities = session.activities ?? [];
-    return { ...session, activities: activities.some((entry) => entry.id === saved.id)
-      ? activities.map((entry) => entry.id === saved.id ? saved : entry)
-      : [...activities, saved] };
+  await db.transaction('rw', db.workoutSessions, db.workoutSets, async () => {
+    let dateChanged = false;
+    const saved = await patchSession(sessionId, (session) => {
+      if (session.status !== 'active') throw new Error('This session is already finished.');
+      const entry = manualWorkoutSchema.parse(activity);
+      dateChanged = entry.date !== session.date;
+      const activities = (session.activities ?? []).map((existing) => existing.id === entry.id
+        ? entry
+        : dateChanged ? { ...existing, date: entry.date } : existing);
+      if (!activities.some((existing) => existing.id === entry.id)) activities.push(entry);
+      return { ...session, date: entry.date, activities };
+    });
+    if (dateChanged) {
+      await db.workoutSets.where('sessionId').equals(sessionId).modify((set) => {
+        set.date = saved.date;
+        set.updatedAt = nextUpdatedAt(set.updatedAt);
+      });
+    }
   });
 }
 
@@ -588,7 +600,7 @@ export async function finishSession(
       discardedSets: pending.length,
       totalReps: done.reduce((sum, s) => sum + (s.reps ?? 0), 0),
       volumeKg: computeVolumeKg(done),
-      durationMin: Math.max(0, Math.round((now - session.startedAt) / 60000)),
+      durationMin: sessionDurationMinutes({ ...session, finishedAt: now }) ?? 0,
       activityCalories: sessionActivityCalories(session.activities),
     };
   });
@@ -601,5 +613,17 @@ export async function deleteSession(sessionId: string): Promise<void> {
     const setIds = await db.workoutSets.where('sessionId').equals(sessionId).primaryKeys();
     await db.workoutSets.bulkDelete(setIds);
     await db.workoutSessions.delete(sessionId);
+  });
+}
+
+/** Drop an untouched manual draft without racing a save from the workout screen. */
+export async function discardEmptySession(sessionId: string): Promise<void> {
+  const { workoutSessions, workoutSets } = db;
+  await db.transaction('rw', workoutSessions, workoutSets, async () => {
+    const session = await workoutSessions.get(sessionId);
+    if (!session || session.status !== 'active' || session.routineId || session.exercises.length ||
+        session.activities?.length || session.notes?.trim() || session.title?.trim()) return;
+    if (await workoutSets.where('sessionId').equals(sessionId).count()) return;
+    await workoutSessions.delete(sessionId);
   });
 }

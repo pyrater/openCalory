@@ -19,6 +19,7 @@ import { WorkoutHistory, type HistoryEntry } from "@/components/workouts/workout
 import type { ManualWorkout } from "@/lib/workouts/model";
 import { db } from "@/lib/training/training-db";
 import { sessionTitle } from "@/lib/training/session-title";
+import { sessionDurationMinutes } from "@/lib/training/session-duration";
 import { computeVolumeKg, createRoutine, deleteSession, startSession } from "@/lib/training/repo";
 import { WEEKDAY_ORDER, WEEKDAY_SHORT, formatShortDateEs } from "@/lib/training/weekdays";
 import { getWeekdayKey } from "@/lib/nutrition/goals";
@@ -356,8 +357,7 @@ function HistoryCard({ session }: { session: WorkoutSession }) {
     () => (open ? db.workoutSets.where("sessionId").equals(session.id).toArray() : Promise.resolve([] as WorkoutSet[])),
     [open, session.id]
   );
-  const durationMin =
-    session.finishedAt !== null ? Math.max(0, Math.round((session.finishedAt - session.startedAt) / 60000)) : null;
+  const durationMin = sessionDurationMinutes(session);
 
   return (
     <article className={cardClass} data-testid="history-card">

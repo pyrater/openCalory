@@ -1,5 +1,6 @@
 import type { WorkoutSession } from '@/types/training';
 import type { ManualWorkout } from '@/lib/workouts/model';
+import { loggedActivityMinutes } from './session-duration';
 
 function activityLabel(activity: ManualWorkout): string {
   const name = activity.activityName ?? activity.name;
@@ -23,7 +24,7 @@ export function automaticSessionTitle(session: Pick<WorkoutSession, 'routineId' 
     : labels.size === 1 && !hasLiveSets ? [...labels][0] : cardio ? 'Cardio' : 'Strength';
   const distanceKm = cardio && !strength && labels.size === 1
     ? activities.reduce((sum, activity) => sum + (activity.distanceKm ?? 0), 0) : 0;
-  const minutes = activities.reduce((sum, activity) => sum + (activity.durationMinutes ?? 0), 0);
+  const minutes = loggedActivityMinutes(activities);
   const calories = activities.reduce((sum, activity) => sum + (activity.calories ?? 0), 0);
   const distance = distanceKm > 0 ? `${Number((distanceKm / 1.609344).toFixed(1))} mi ` : '';
   return `${distance}${label}${minutes > 0 ? ` ${Math.round(minutes * 10) / 10} min` : ''}${activities.some((activity) => activity.calories !== undefined) ? ` - ${Math.round(calories)} cal` : ''}`;

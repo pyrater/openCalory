@@ -18,6 +18,7 @@ import {
   addExerciseToSession,
   computeVolumeKg,
   deleteSession,
+  discardEmptySession,
   finishSession,
   getActiveSession,
   getLastCompletedSetsForExercise,
@@ -47,6 +48,17 @@ function useElapsed(startedAt: number | undefined): string {
 export default function LiveSessionPage() {
   const router = useRouter();
   const session = useLiveQuery(() => getActiveSession().then((s) => s ?? null), []);
+  const sessionId = session?.id;
+  useEffect(() => {
+    if (!sessionId) return;
+    const sessionPath = window.location.pathname;
+    return () => {
+      // A rerender or Strict Mode effect replay is not a navigation.
+      if (window.location.pathname !== sessionPath) {
+        void discardEmptySession(sessionId).catch(() => console.warn("Could not discard the empty workout."));
+      }
+    };
+  }, [sessionId]);
   const exerciseName = useExerciseNames(Boolean(session?.exercises.length));
   const sets = useLiveQuery(
     () => (session ? db.workoutSets.where("sessionId").equals(session.id).toArray() : []),
