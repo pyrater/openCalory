@@ -6,8 +6,6 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 
 [Features](#features) · [Self-hosting](#self-hosting-guide) · [Integrations](#optional-integrations) · [What this fork adds](#what-this-fork-adds) · [Upstream commit tracker](#upstream-commit-tracker)
 
-> **Preview documentation:** Timeline / Meals, guided setup, Local-Only mode, and Apple Health import are not yet available in the published fork or its Docker image. See the [upstream commit tracker](#upstream-commit-tracker) for their status.
-
 <p align="center">
   <img src="docs/images/hero-ecosystem.png" alt="openCalory cross-device ecosystem showcase across Desktop Dashboard, Tablet Trends and Adaptive TDEE, and Mobile Dashboard" width="100%" />
 </p>
@@ -38,7 +36,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 [Compare upstream and fork on GitHub](https://github.com/NathanP278/openCalory/compare/main...pyrater:openCalory:main)
 
-### Latest changes (unreleased)
+### Latest changes on `main`
 
 - **Diary views:** Switch between [Timeline and Meals](#diary-views) on Home or Food Log. Both pages remember the same choice in this browser.
 - **Guided setup and privacy:** Set nutrition targets with [guided setup](#guided-setup-and-local-only-mode), or pause sync and integrations with Local-Only on a single-user install.
@@ -49,20 +47,22 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 - **Nutrition reports:** Choose a date range, preview daily totals and optional details, and [download the preview as a PDF](#nutrition-report). The app generates it in your browser without uploading it.
 - **Workout logging:** [Backdate workouts](#workout-logging) from **Add exercise**. Blank workouts are discarded when you leave the session, and **History** shows total logged exercise time. Logged days are visible in the [consistency heatmap](#strength-training) in both light and dark themes.
 - **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
-- **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
+- **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#main---2026-12-01) for details.
 
 ### Upstream commit tracker
 
-This tracks selective ports, not a wholesale merge. Source links pin exact commits. Fork links identify published commits; **Local, uncommitted** means the implementation has not landed on GitHub. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation. Replace the local status with the fork commit link once published.
+This tracks selective ports, not a wholesale merge. Source and fork links pin exact commits. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation.
 
 **[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** reviewed through [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a), against fork code at [`93cd74f`](https://github.com/pyrater/openCalory/commit/93cd74f15407b7e4c622078d54a1e22052f6f82a).
 
-| Source commit(s) | Fork status | What was adapted |
+| Source commit(s) | Fork commit | What was adapted |
 | --- | --- | --- |
-| [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | **Local, uncommitted** | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
-| [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | **Local, uncommitted** | Guided nutrition setup with metric and imperial inputs. Dietary preferences are saved with the profile but are not passed to AI meal generation. |
-| [`509c29f`](https://github.com/NathanP278/openCalory/commit/509c29f1777505b929118278beaa695df69d28c1), [`e9f69f7`](https://github.com/NathanP278/openCalory/commit/e9f69f739bfedc2bfd0f9672343c7d99afa33f83), [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a) | **Local, uncommitted** | Local-Only for single-user installs. Server-enforced mode keeps the bundled catalog and session checks available and is incompatible with household mode. |
-| [`b40bea6`](https://github.com/NathanP278/openCalory/commit/b40bea6448341f6429e159b16980877d60d2cf71) | **Local, uncommitted** | Apple Health Shortcut imports and export filtering. Household writes require a profile-scoped key; manual and Garmin entries remain separate. |
+| [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | [`cda018a`][upstream-port] | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
+| [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs. Dietary preferences are saved with the profile but are not passed to AI meal generation. |
+| [`509c29f`](https://github.com/NathanP278/openCalory/commit/509c29f1777505b929118278beaa695df69d28c1), [`e9f69f7`](https://github.com/NathanP278/openCalory/commit/e9f69f739bfedc2bfd0f9672343c7d99afa33f83), [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a) | [`cda018a`][upstream-port] | Local-Only for single-user installs. Server-enforced mode keeps the bundled catalog and session checks available and is incompatible with household mode. |
+| [`b40bea6`](https://github.com/NathanP278/openCalory/commit/b40bea6448341f6429e159b16980877d60d2cf71) | [`cda018a`][upstream-port] | Apple Health Shortcut imports and export filtering. Household writes require a profile-scoped key; manual and Garmin entries remain separate. |
+
+[upstream-port]: https://github.com/pyrater/openCalory/commit/cda018adf2501856bfb72a5ed2b23be3ccd79c6d
 
 **Not imported in this batch:** the [fixed AI streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c), [AI dietary constraints](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec), and the [upstream v0.3.0 version bump](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa). The fork retains its existing AI timeouts, which distinguish waiting for initial output from a stalled reply.
 
@@ -231,8 +231,6 @@ The pantry and AI meal planner were adapted from [NachoFit](https://github.com/r
 Inventory and plans stay in this browser for the active profile; they are not synced or backed up. Generating a plan sends relevant inventory, preferences, recipe names, and nutrition targets to your configured AI provider. Check ingredients yourself before relying on suggestions for allergies.
 
 ### Meal Breakdown
-
-The popup layout and **Auto** label below describe unreleased changes.
 
 In Add Food (**Search Foods**), Quick Add, and Edit Food, **Log date** and **Meal category** sit side by side at the top. Pick the date and choose **Auto**, **Breakfast**, **Lunch**, **Dinner**, or **Snack**. Tapping **+** next to a meal in **Logged Entries** preselects that category.
 
