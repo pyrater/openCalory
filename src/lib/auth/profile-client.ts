@@ -1,4 +1,5 @@
 import { PROFILE_HEADER, type ProfileSummary } from "./profile-contract";
+import { isLocalOnlyMode } from '@/lib/config/local-only';
 
 let fixedProfile: ProfileSummary | null = null;
 let bound = false;
@@ -32,6 +33,9 @@ export async function profileFetch(input: string, init: RequestInit = {}): Promi
   const url = new URL(input, typeof location === "undefined" ? "http://localhost" : location.href);
   const privatePath = url.pathname.startsWith("/api/") && (url.pathname !== "/api/auth/sync-session" || init.method === "DELETE");
   if (isProfileDocumentLocked() && privatePath) throw new Error("Profile session changed; reload required");
+  if (!fixedProfile && privatePath && !url.pathname.startsWith('/api/auth/') && isLocalOnlyMode()) {
+    return Response.json({ error: 'Disabled in Local-Only mode' }, { status: 403 });
+  }
   if (!privatePath || !fixedProfile) return fetch(input, init);
   if (typeof location !== "undefined" && url.origin !== location.origin) throw new Error("Profile requests must be same-origin");
   const headers = new Headers(init.headers);

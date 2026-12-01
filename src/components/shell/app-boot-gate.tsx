@@ -8,12 +8,14 @@ import { isCloudSyncEnabled, syncWithCentralDb } from "@/lib/db/cloud-sync";
 import { selectProfileDatabase } from "@/lib/db/opencalory-db";
 import { bindActiveProfile } from "@/lib/auth/profile-client";
 import type { ProfileSummary } from "@/lib/auth/profile-contract";
+import { isLocalOnlyMode, setAllowOnlineFoodSearchInLocalOnly, setServerLocalOnlyFlag, setUserLocalOnly } from "@/lib/config/local-only";
 
 type BootPhase = "checking" | "locked" | "confirmed" | "revealing" | "ready";
 
 export interface AppBootGateProps {
   children: React.ReactNode;
   household?: boolean;
+  serverLocalOnly?: boolean;
   /** Testing hook to run the boot gate inside jsdom unit tests. */
   forceGate?: boolean;
 }
@@ -28,7 +30,7 @@ function isJsdomEnvironment(): boolean {
  * content mounts until Cloud Sync access is verified, then reveals the page
  * with an authored dissolve transition.
  */
-export function AppBootGate({ children, forceGate = false, household = false }: AppBootGateProps) {
+export function AppBootGate({ children, forceGate = false, household = false, serverLocalOnly = false }: AppBootGateProps) {
   const bypassInTests = !forceGate && isJsdomEnvironment();
   const [phase, setPhase] = useState<BootPhase>(
     bypassInTests ? "ready" : "checking"
@@ -74,6 +76,10 @@ export function AppBootGate({ children, forceGate = false, household = false }: 
     },
     [prefersReducedMotion, scheduleTimer]
   );
+
+  useEffect(() => {
+    setServerLocalOnlyFlag(serverLocalOnly, { silent: true });
+  }, [serverLocalOnly]);
 
   useEffect(() => {
     const lock = () => {
@@ -153,8 +159,13 @@ export function AppBootGate({ children, forceGate = false, household = false }: 
           authenticated?: boolean;
           profile?: ProfileSummary | null;
         };
+        if (requiresProfile() && serverLocalOnly) throw new Error("LOCAL_ONLY is incompatible with household profile binding");
         if (requiresProfile() && !data.profileMode) throw new Error("Missing household session response");
         setProfileMode(Boolean(data.profileMode));
+        if (data.profileMode) {
+          setUserLocalOnly(false);
+          setAllowOnlineFoodSearchInLocalOnly(false);
+        }
         setCanAddProfile(Boolean(data.profileManagementEnabled));
         try { localStorage.setItem("opencalory_profile_mode", data.profileMode ? "1" : "0"); } catch { /* unavailable */ }
         if (data.profileMode) {
@@ -175,7 +186,7 @@ export function AppBootGate({ children, forceGate = false, household = false }: 
         await waitMinHold();
         if (!isMountedRef.current) return;
 
-        if (data.authRequired && !data.authenticated) {
+        if (data.authRequired && !data.authenticated && !isLocalOnlyMode()) {
           useLoggerStore.getState().setSyncAuthLocked(true);
           setStatusLabel("Passphrase Required");
           setPhase("locked");
@@ -183,7 +194,7 @@ export function AppBootGate({ children, forceGate = false, household = false }: 
         }
 
         useLoggerStore.getState().setSyncAuthLocked(false);
-        revealApp(data.authRequired ? "Cloud Sync Verified" : "Ready");
+        revealApp(data.authRequired && data.authenticated ? "Cloud Sync Verified" : isLocalOnlyMode() ? "Local-Only Mode" : "Ready");
       } catch {
         clearTimeout(timeoutId);
         await waitMinHold();
@@ -210,7 +221,7 @@ export function AppBootGate({ children, forceGate = false, household = false }: 
       }
       timers.length = 0;
     };
-  }, [bypassInTests, household, prefersReducedMotion, revealApp, scheduleTimer]);
+  }, [bypassInTests, household, serverLocalOnly, prefersReducedMotion, revealApp, scheduleTimer]);
 
   const handleUnlocked = useCallback(() => {
     useLoggerStore.getState().setSyncAuthLocked(false);

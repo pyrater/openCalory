@@ -5,11 +5,17 @@ export const MEAL_CATEGORIES = [
   { id: 'snack', label: 'Snack' },
 ] as const;
 
-type MealCategory = (typeof MEAL_CATEGORIES)[number]['id'];
+export type MealCategory = (typeof MEAL_CATEGORIES)[number]['id'];
 
 export function mealCategory(slot?: string): MealCategory | 'log' {
   const key = slot?.trim().toLowerCase();
   return key === 'snacks' ? 'snack' : MEAL_CATEGORIES.find(meal => meal.id === key)?.id ?? 'log';
+}
+
+export function getMealCategoryLabel(slot?: string): string | null {
+  const label = MEAL_CATEGORIES.find(meal => meal.id === mealCategory(slot))?.label;
+  const custom = slot?.trim();
+  return label ?? (custom && custom.toLowerCase() !== 'log' ? custom : null);
 }
 
 /** Resolve new entries at save time using the browser's local clock. */

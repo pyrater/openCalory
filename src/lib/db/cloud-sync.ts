@@ -22,6 +22,7 @@ import type {
 } from './server-db';
 import { useLoggerStore } from '@/stores/logger-store';
 import { getActiveProfile, profileFetch, isProfileDocumentLocked } from '@/lib/auth/profile-client';
+import { isLocalOnlyMode } from '@/lib/config/local-only';
 
 export class SyncAuthError extends Error {
   constructor(message = 'Sync authentication required') {
@@ -125,11 +126,15 @@ export function setCloudSyncEnabledForTests(enabled: boolean): void {
   forceEnableInTests = enabled;
 }
 
-export function isCloudSyncEnabled(): boolean {
+function shouldTrackSyncChanges(): boolean {
   return (
     forceEnableInTests ||
     (typeof window !== 'undefined' && process.env.NODE_ENV !== 'test')
   );
+}
+
+export function isCloudSyncEnabled(): boolean {
+  return shouldTrackSyncChanges() && Boolean(getActiveProfile() || !isLocalOnlyMode());
 }
 
 export function isHydratingCentralDb(): boolean {
@@ -144,6 +149,10 @@ export function pushMutationToCentralDb(payload: {
   deletedAt?: number;
 }): Promise<void> {
   const run = async () => {
+    if (!getActiveProfile() && isLocalOnlyMode()) {
+      safeSetLocalStorage(DIRTY_SYNC_KEY, '1');
+      return;
+    }
     try {
       const res = await profileFetch('/api/db/sync', {
         method: 'POST',
@@ -204,7 +213,8 @@ export function createCentralSyncMiddleware(
             async mutate(req: DBCoreMutateRequest): Promise<DBCoreMutateResponse> {
               const res = await downlevelTable.mutate(req);
 
-              if (!isCloudSyncEnabled() || isHydratingFromServer) {
+              // Track edits and deletions while paused so reconnect can reconcile them.
+              if (!shouldTrackSyncChanges() || isHydratingFromServer) {
                 return res;
               }
 

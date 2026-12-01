@@ -21,7 +21,7 @@ import { AppShell } from '@/components/shell/app-shell';
 import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
-import { MealGroups } from '@/components/log/meal-groups';
+import { DiaryEntriesView, DiaryViewToggle, MealCategoryPill, useDiaryViewMode } from '@/components/log/diary-entries-view';
 
 import {
   PageStagger,
@@ -128,6 +128,7 @@ function computeRollingWeeklySummary(logs: FoodLogEntry[], goals: UserGoals) {
 }
 
 export default function HomePage() {
+  const [diaryView, setDiaryView] = useDiaryViewMode();
   const activeDate = useLoggerStore((s) => s.activeDate);
   const dateDirection = useLoggerStore((s) => s.dateDirection);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
@@ -689,11 +690,12 @@ export default function HomePage() {
                 </div>
               </div>
 
+              <DiaryViewToggle value={diaryView} onChange={setDiaryView} />
               {isLoadingLogs ? (
                 <FoodRowSkeleton count={3} />
               ) : (
                 <>
-                <MealGroups entries={sortedLogs} onAdd={meal => openSheet('search', meal)} renderEntry={(log, idx) => {
+                <DiaryEntriesView entries={sortedLogs} viewMode={diaryView} onAddForMeal={meal => openSheet('search', meal)} renderEntry={(log, idx, { showMealPill }) => {
                     const entryTime = formatEntryTime(log.createdAt);
                     const isExpanded = expandedEntryId === log.id;
                     const micros = log.nutritionSnapshot?.micros;
@@ -727,6 +729,7 @@ export default function HomePage() {
                               <span className="text-sm font-semibold text-foreground truncate">
                                 {log.name}
                               </span>
+                              {showMealPill && <MealCategoryPill slot={log.mealSlot} className="shrink-0" />}
                               {trimmedNote && (
                                 <StickyNote
                                   className="w-3 h-3 text-muted-foreground/75 shrink-0"

@@ -179,7 +179,12 @@ export interface UserProfile {
   activityMultiplier: number;
   goalDeltaKcal: number;
   proteinPerKg: number;
+  dietaryPreferences?: string[];
+  allergies?: string[];
+  dietaryNote?: string;
 }
+
+export type UnitSystem = 'metric' | 'imperial';
 
 export interface UserGoals {
   id: 'active';
@@ -195,6 +200,9 @@ export interface UserGoals {
   weeklyCyclingEnabled?: boolean;
   weeklySchedule?: Record<WeekdayKey, DailyMacroTargets>;
   weightUnit?: 'kg' | 'lb';
+  unitSystem?: UnitSystem;
+  onboardingCompletedAt?: number;
+  onboardingDismissedAt?: number;
   lastCheckInAt?: number;
   lastCheckInDismissedAt?: number;
   profile?: UserProfile;

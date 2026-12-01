@@ -85,6 +85,23 @@ export function profileForShortcut(token: string): ProfileSummary | null {
     return owner ? summary(owner) : null;
   } finally { conn.close(); }
 }
+export function profileForScopedShortcut(token: string): ProfileSummary | null {
+  if (!validKey(token)) return null;
+  const conn = db();
+  try {
+    const row = conn.prepare('SELECT id,name,owner FROM profiles WHERE active=1 AND shortcut_hash=?').get(tokenHash(token));
+    return row ? summary(row) : null;
+  } finally { conn.close(); }
+}
+
+export function hasProfileScopedShortcut(id: string): boolean {
+  const conn = db();
+  try {
+    const row = conn.prepare('SELECT shortcut_hash FROM profiles WHERE active=1 AND id=?').get(id) as { shortcut_hash?: string } | undefined;
+    return Boolean(row?.shortcut_hash);
+  } finally { conn.close(); }
+}
+
 export function hasProfileShortcut(id: string): boolean {
   const conn = db();
   try {

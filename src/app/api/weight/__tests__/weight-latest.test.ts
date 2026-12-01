@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   applyTableMutation,
   resetServerDbForTests,
@@ -16,8 +19,12 @@ const EMPTY_PAYLOAD = {
 
 describe('GET /api/weight/latest and GET /api/weight/status', () => {
   const originalShortcutKey = process.env.SHORTCUT_API_KEY;
+  let directory: string | undefined;
 
   beforeEach(async () => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'weight-latest-'));
+    vi.stubEnv('TURSO_DATABASE_URL', `file:${path.join(directory, 'opencalory.db')}`);
+    vi.stubEnv('PROFILE_MASTER_KEY', '');
     resetServerDbForTests();
     await applyTableMutation({ table: 'weightLogs', op: 'clear' });
   });
@@ -30,6 +37,9 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
       process.env.SHORTCUT_API_KEY = originalShortcutKey;
     }
     resetServerDbForTests();
+    vi.unstubAllEnvs();
+    if (directory) fs.rmSync(directory, { recursive: true, force: true });
+    directory = undefined;
   });
 
   it('enforces SHORTCUT_API_KEY, returns 200 with null fields when empty, and returns today-only flat JSON', async () => {
@@ -46,6 +56,8 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
       configured: false,
       connected: false,
       lastSyncedAt: null,
+      household: false,
+      importConfigured: false,
     });
 
     process.env.SHORTCUT_API_KEY = 'shortcut-secret';
@@ -57,6 +69,8 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
       configured: true,
       connected: false,
       lastSyncedAt: null,
+      household: false,
+      importConfigured: true,
     });
 
     const missingAuthRes = await GET(
@@ -78,6 +92,8 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
       configured: true,
       connected: false,
       lastSyncedAt: null,
+      household: false,
+      importConfigured: true,
     });
 
     const emptyRes = await GET(
@@ -166,6 +182,15 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
           recordedAt: '2026-11-21T10:00:00.000Z',
           createdAt: 8000,
           updatedAt: 8000,
+        },
+        {
+          id: 'w_apple_health_2026-11-21',
+          date: '2026-11-21',
+          weightKg: 78,
+          source: 'apple_health',
+          recordedAt: '2026-11-21T12:00:00.000Z',
+          createdAt: 9000,
+          updatedAt: 9000,
         },
       ],
     });

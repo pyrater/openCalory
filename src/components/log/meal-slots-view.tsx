@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { MealGroups } from './meal-groups';
+import { DiaryEntriesView, DiaryViewToggle, MealCategoryPill, useDiaryViewMode } from './diary-entries-view';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -85,6 +85,7 @@ const FALLBACK_GOALS: UserGoals = {
 };
 
 export function MealSlotsView() {
+  const [diaryView, setDiaryView] = useDiaryViewMode();
   const activeDate = useLoggerStore((s) => s.activeDate);
   const openSheet = useLoggerStore((s) => s.openSheet);
   const setEditingEntry = useLoggerStore((s) => s.setEditingEntry);
@@ -565,11 +566,12 @@ export function MealSlotsView() {
           </div>
         </div>
 
+        <DiaryViewToggle value={diaryView} onChange={setDiaryView} />
         {isLoadingLogs ? (
           <FoodRowSkeleton count={3} />
         ) : (
           <>
-          <MealGroups entries={sortedLogs} onAdd={isSelectMode ? undefined : meal => openSheet('search', meal)} onShare={isSelectMode ? undefined : setShareEntries} renderEntry={(entry, idx) => {
+          <DiaryEntriesView entries={sortedLogs} viewMode={diaryView} isSelectMode={isSelectMode} onAddForMeal={meal => openSheet('search', meal)} onShareMeal={setShareEntries} renderEntry={(entry, idx, { showMealPill }) => {
               const entryTime = formatEntryTime(entry.createdAt);
               const isSelected = isSelectMode && selectedIdSet.has(entry.id);
               const isExpanded = !isSelectMode && expandedEntryId === entry.id;
@@ -632,6 +634,7 @@ export function MealSlotsView() {
                         <span className="text-sm font-semibold text-foreground truncate">
                           {entry.name}
                         </span>
+                        {showMealPill && <MealCategoryPill slot={entry.mealSlot} className="shrink-0" />}
                         {trimmedNote && (
                           <StickyNote
                             className="w-3 h-3 text-muted-foreground/75 shrink-0"

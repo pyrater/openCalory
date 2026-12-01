@@ -6,12 +6,15 @@ import { AppShell } from "@/components/shell/app-shell";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { BackupPanel } from "@/components/settings/backup-panel";
 import { GoalsCalculatorForm } from "@/components/settings/goals-calculator-form";
+import { useLoggerStore } from "@/stores/logger-store";
 import { AiHealthStatusCard } from "@/components/settings/ai-health-status-card";
 import { CentralDbStatusCard } from "@/components/settings/central-db-status-card";
 import { FoodCatalogCard } from "@/components/settings/food-catalog-card";
 import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shortcut-card";
 import { GarminSyncCard } from "@/components/settings/garmin-sync-card";
 import { ProfileSettingsCard } from "@/components/settings/profile-settings-card";
+import { LocalOnlyCard } from "@/components/settings/local-only-card";
+import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   PageStagger,
@@ -25,6 +28,8 @@ type SettingsSectionTab = "targets" | "integrations" | "data";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsSectionTab>("targets");
+  const { isLocalOnly } = useLocalOnlyConfig();
+  const openOnboarding = useLoggerStore((s) => s.openOnboarding);
 
   const handleBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
     triggerHaptic(8);
@@ -56,13 +61,14 @@ export default function SettingsPage() {
               Settings &amp; Preferences
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Targets, appearance, AI vision health &amp; local database backups
+              {isLocalOnly ? "Targets, appearance, Local-Only mode & local database backups" : "Targets, appearance, AI vision health & local database backups"}
             </p>
           </div>
         </header>
         </StaggerItem>
 
         <ProfileSettingsCard />
+        <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}><LocalOnlyCard /></div>
 
         {/* Mobile & Tablet Segmented Section Switcher (eliminates 3.7x VH vertical scroll) */}
         <StaggerItem className="lg:hidden">
@@ -78,7 +84,7 @@ export default function SettingsPage() {
             buttonClassName="flex-1 text-xs py-2"
             options={[
               { value: "targets", label: "Targets" },
-              { value: "integrations", label: "Sync & AI" },
+              { value: "integrations", label: isLocalOnly ? "Local Mode" : "Sync & AI" },
               { value: "data", label: "Data & Theme" },
             ]}
           />
@@ -92,6 +98,9 @@ export default function SettingsPage() {
               activeTab === "targets" ? "block" : "hidden lg:block"
             }`}
           >
+            <button type="button" onClick={openOnboarding} className="tactile-press rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-accent">
+              Guided nutrition setup
+            </button>
             <GoalsCalculatorForm />
 
             {/* Compact Principles Footer Disclosure (replaces two heavy manifesto cards) */}
@@ -155,12 +164,12 @@ export default function SettingsPage() {
 
             {/* Central Database Sync */}
             <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
-              <CentralDbStatusCard />
+              {!isLocalOnly && <CentralDbStatusCard />}
             </div>
 
             {/* AI Vision & OCR Service */}
             <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
-              <AiHealthStatusCard />
+              {!isLocalOnly && <AiHealthStatusCard />}
             </div>
 
             {/* Apple Health iOS Shortcut Bridge */}
@@ -169,11 +178,11 @@ export default function SettingsPage() {
                 activeTab === "integrations" ? "block" : "hidden lg:block"
               }`}
             >
-              <AppleHealthShortcutCard />
+              {!isLocalOnly && <AppleHealthShortcutCard />}
             </div>
 
             <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
-              <GarminSyncCard />
+              {!isLocalOnly && <GarminSyncCard />}
             </div>
 
             {/* Food Database Catalog, Importer & ODbL Attribution */}

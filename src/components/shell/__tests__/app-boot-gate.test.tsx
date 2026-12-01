@@ -111,4 +111,21 @@ describe('AppBootGate', () => {
     expect(screen.queryByTestId('boot-splash-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('settings-route')).toBeInTheDocument();
   });
+
+  it('keeps household sign-in mandatory even when server Local-Only is enabled', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      profileMode: true,
+      authRequired: true,
+      authenticated: false,
+      profile: null,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    render(<AppBootGate forceGate household serverLocalOnly>
+      <div data-testid="bound-diary">Private diary</div>
+    </AppBootGate>);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    expect(screen.getByRole('heading', { name: /sign in to opencalory/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('bound-diary')).not.toBeInTheDocument();
+  });
 });

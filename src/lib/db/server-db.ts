@@ -529,23 +529,22 @@ export async function getAllCentralTables(): Promise<AllCentralTablesResult> {
 }
 
 export async function getLatestWeightLog(
-  date?: string
+  date?: string,
+  options?: { excludeSources?: Array<WeightLogEntry['source']> }
 ): Promise<WeightLogEntry | null> {
   await ensureServerSchema();
   const client = getLibsqlClient();
-  const res = date
-    ? await client.execute({
-        sql: 'SELECT data FROM weight_logs WHERE date = ? ORDER BY recorded_at DESC, created_at DESC LIMIT 1',
-        args: [date],
-      })
-    : await client.execute(
-        'SELECT data FROM weight_logs ORDER BY date DESC, recorded_at DESC, created_at DESC LIMIT 1'
-      );
-  const row = res.rows[0] as Record<string, unknown> | undefined;
-  if (!row || typeof row.data !== 'string') {
-    return null;
+  const excluded = new Set(options?.excludeSources ?? []);
+  const suffix = excluded.size ? '' : ' LIMIT 1';
+  const result = date
+    ? await client.execute({ sql: `SELECT data FROM weight_logs WHERE date = ? ORDER BY recorded_at DESC, created_at DESC${suffix}`, args: [date] })
+    : await client.execute(`SELECT data FROM weight_logs ORDER BY date DESC, recorded_at DESC, created_at DESC${suffix}`);
+  for (const row of result.rows as Array<Record<string, unknown>>) {
+    if (typeof row.data !== 'string') continue;
+    const entry = WeightLogEntrySchema.parse(JSON.parse(row.data));
+    if (!excluded.has(entry.source)) return entry;
   }
-  return WeightLogEntrySchema.parse(JSON.parse(row.data));
+  return null;
 }
 
 export async function recordShortcutSyncTimestamp(

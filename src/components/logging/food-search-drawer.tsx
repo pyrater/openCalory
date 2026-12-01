@@ -1,4 +1,6 @@
-"use client";
+'use client';
+
+import { isOnlineFoodSearchAllowed, useLocalOnlyConfig } from '@/lib/config/local-only';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -108,6 +110,7 @@ function FoodSearchContent({
   onClose,
   searchDebounceMs,
 }: FoodSearchContentProps) {
+  const { allowOnlineFoodSearch } = useLocalOnlyConfig();
   const storeDate = useLoggerStore((s) => s.activeDate);
   const storeMealSlot = useLoggerStore((s) => s.activeMealSlot);
   const searchInitialQuery = useLoggerStore((s) => s.searchInitialQuery);
@@ -254,7 +257,7 @@ function FoodSearchContent({
   }, [legacyCandidateIds, catalogSyncState.status]);
 
   const runOnlineSearch = React.useCallback(async (trimmedQuery: string, normKey: string) => {
-    if (!trimmedQuery || !normKey) return;
+    if (!trimmedQuery || !normKey || !isOnlineFoodSearchAllowed()) return;
     if (onlineAbortRef.current) {
       onlineAbortRef.current.abort();
     }
@@ -1199,7 +1202,7 @@ function FoodSearchContent({
                       />
                     );
                   })}
-                  {trimmedQuery &&
+                  {allowOnlineFoodSearch && trimmedQuery &&
                     !isOnlineLoading &&
                     !onlineQueryCache.has(normalizedQuery) && (
                       <div className="pt-1.5 pb-1">
@@ -1254,7 +1257,7 @@ function FoodSearchContent({
                           ? 'No frequent logs in the last 60 days yet.'
                           : 'Search offline catalog, regional foods, or online databases above.'}
                   </p>
-                  {query.trim() &&
+                  {allowOnlineFoodSearch && query.trim() &&
                     !onlineQueryCache.has(query.trim().toLowerCase()) && (
                       <button
                         type="button"

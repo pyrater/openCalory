@@ -576,6 +576,7 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
 
       const loggedSection = screen.getByRole('region', { name: 'Logged Entries' });
       expect(within(loggedSection).getByText('No entries logged yet')).toBeInTheDocument();
+      fireEvent.click(within(loggedSection).getByRole('button', { name: 'Meals' }));
       for (const name of ['Breakfast', 'Lunch', 'Dinner', 'Snack']) {
         const meal = within(loggedSection).getByRole('region', { name });
         expect(within(meal).getByText('0 kcal total')).toBeVisible();
@@ -656,6 +657,7 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
       });
 
       expect(within(loggedSection).getByText('2 items')).toBeInTheDocument();
+      fireEvent.click(within(loggedSection).getByRole('button', { name: 'Meals' }));
       const breakfast = within(loggedSection).getByRole('region', { name: 'Breakfast' });
       expect(within(breakfast).getByText('Oatmeal Bowl')).toBeVisible();
       expect(within(breakfast).getByText('320 kcal total')).toBeVisible();

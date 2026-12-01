@@ -120,7 +120,7 @@ async function readWeight(request: Request) {
 
   try {
     await recordShortcutSyncTimestamp();
-    const latest = await getLatestWeightLog(targetDate);
+    const latest = await getLatestWeightLog(targetDate, { excludeSources: ['apple_health'] });
     if (!latest) {
       return NextResponse.json(EMPTY_WEIGHT_RESPONSE, {
         status: 200,

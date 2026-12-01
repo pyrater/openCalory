@@ -1,7 +1,7 @@
 import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
-import { hasProfileShortcut, isProfileMode } from '@/lib/auth/profile-registry';
+import { hasProfileScopedShortcut, hasProfileShortcut, isProfileMode } from '@/lib/auth/profile-registry';
 import { getShortcutSyncStatus, withProfileDatabase } from '@/lib/db/server-db';
 
 export const dynamic = 'force-dynamic';
@@ -10,12 +10,12 @@ async function getHandler(request?: Request) {
   if (isProfileMode()) {
     const profile = getRequestProfile(request);
     if (!profile) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE_HEADERS });
-    return withProfileDatabase(profile.id, () => readStatus(hasProfileShortcut(profile.id)));
+    return withProfileDatabase(profile.id, () => readStatus(hasProfileShortcut(profile.id), hasProfileScopedShortcut(profile.id)));
   }
-  return readStatus(Boolean(process.env.SHORTCUT_API_KEY?.trim()));
+  return readStatus(Boolean(process.env.SHORTCUT_API_KEY?.trim()), Boolean(process.env.SHORTCUT_API_KEY?.trim()));
 }
 
-async function readStatus(configured: boolean) {
+async function readStatus(configured: boolean, importConfigured = configured) {
   let connected = false;
   let lastSyncedAt: string | null = null;
 
@@ -31,7 +31,7 @@ async function readStatus(configured: boolean) {
   }
 
   return NextResponse.json(
-    { configured, connected, lastSyncedAt },
+    { configured, connected, lastSyncedAt, household: isProfileMode(), importConfigured },
     { status: 200, headers: NO_STORE_HEADERS }
   );
 }

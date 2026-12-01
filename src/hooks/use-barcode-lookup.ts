@@ -22,6 +22,8 @@ export type BarcodeLookupResult =
  * 5. On not found (404 / status 'missing' / status 0), returns { status: 'missing', barcode }.
  * 6. On network offline / 5xx / 429, returns { status: 'offline-miss', barcode }.
  */
+import { isOnlineFoodSearchAllowed } from '@/lib/config/local-only';
+
 export async function lookupBarcodeWaterfall(rawBarcode: string): Promise<BarcodeLookupResult> {
   const barcode = rawBarcode.trim();
   if (!barcode) {
@@ -71,6 +73,7 @@ export async function lookupBarcodeWaterfall(rawBarcode: string): Promise<Barcod
   }
 
   // 3. Server catalog + live provider fallback via /api/foods/barcode/[code]
+  if (!isOnlineFoodSearchAllowed()) return { status: 'offline-miss', barcode };
   let res: Response;
   try {
     res = await fetch(`/api/foods/barcode/${encodeURIComponent(barcode)}`);

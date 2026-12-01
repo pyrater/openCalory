@@ -21,6 +21,8 @@ export function AppleHealthShortcutCard() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [connected, setConnected] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [household, setHousehold] = useState(false);
+  const [importConfigured, setImportConfigured] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [copiedField, setCopiedField] = useState<'url' | 'header' | 'steps' | null>(
     null
@@ -34,7 +36,8 @@ export function AppleHealthShortcutCard() {
   }, []);
 
   const endpointUrl = `${origin}/api/weight/latest?tz=Asia/Manila`;
-  const authHeaderSnippet = 'Authorization: Bearer YOUR_SHORTCUT_API_KEY';
+  const importUrl = `${origin}/api/weight/import`;
+  const authHeaderSnippet = 'Authorization: Bearer YOUR_S..._KEY';
 
   const latestEntry = useLiveQuery(async () => {
     const all = await db.weightLogs.toArray();
@@ -61,10 +64,14 @@ export function AppleHealthShortcutCard() {
           configured?: boolean;
           connected?: boolean;
           lastSyncedAt?: string | null;
+          household?: boolean;
+          importConfigured?: boolean;
         };
         setConfigured(Boolean(data.configured));
         setConnected(Boolean(data.connected));
         setLastSyncedAt(data.lastSyncedAt ?? null);
+        setHousehold(Boolean(data.household));
+        setImportConfigured(Boolean(data.importConfigured));
       } else {
         setConfigured(false);
         setConnected(false);
@@ -194,7 +201,12 @@ export function AppleHealthShortcutCard() {
       <div className="bg-surface-sub rounded-xl p-3 space-y-2.5 text-xs mt-2.5">
         {configured === false && (
           <p className="text-[11px] text-[var(--neutral-over)]">
-            Set <code className="font-mono text-[10px]">SHORTCUT_API_KEY</code> in your server environment variables to enable this endpoint.
+            {household ? 'Use this profile’s Shortcut key from Profile Settings. Household imports are isolated to that profile; the global server key is not accepted for writes.' : <>Set <code className="font-mono text-[10px]">SHORTCUT_API_KEY</code> in your server environment variables to enable this endpoint.</>}
+          </p>
+        )}
+        {household && !importConfigured && (
+          <p className="text-[11px] text-[var(--neutral-over)]">
+            Create this profile’s Shortcut key in Profile Settings before importing. The global server key remains export-only in household mode.
           </p>
         )}
         {configured === true && !connected && (
@@ -241,6 +253,14 @@ export function AppleHealthShortcutCard() {
             <code className="font-mono text-[10px]">200 OK</code> with{' '}
             <code className="font-mono text-[10px]">&quot;id&quot;: null</code> so{' '}
             <em>If id has any value</em> cleanly skips logging.
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <span className="text-[11px] text-muted-foreground">Apple Health → OpenCalory import endpoint (POST)</span>
+          <div className="font-mono text-[11px] text-foreground bg-card border border-border rounded-lg px-2.5 py-1.5 break-all">{importUrl}</div>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            Configure your Shortcut to POST JSON with this profile’s Shortcut key: <code className="font-mono text-[10px]">{'{ "weight_kg": 76.5, "date": "YYYY-MM-DD", "recorded_at": "ISO-8601" }'}</code>. Imports update only that date’s Apple Health record; Garmin and manual weigh-ins are preserved. Replaying a date updates the same record.
           </p>
         </div>
 

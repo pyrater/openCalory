@@ -25,6 +25,8 @@ import { isCloudSyncEnabled, syncWithCentralDb } from "@/lib/db/cloud-sync";
 import { initClientCatalogIfCached } from "@/lib/foods/client-catalog";
 import { isTestEnvironment, triggerHaptic } from "@/lib/motion";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
+import { OnboardingWizardGate } from "@/components/onboarding/onboarding-wizard-gate";
+import { useLocalOnlyConfig } from "@/lib/config/local-only";
 
 const EditLogEntryDrawer = dynamic(
   () =>
@@ -171,6 +173,8 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
   const setEditingEntry = useLoggerStore((s) => s.setEditingEntry);
   const editingWeight = useLoggerStore((s) => s.editingWeight);
   const syncAuthLocked = useLoggerStore((s) => s.syncAuthLocked);
+  const { isLocalOnly } = useLocalOnlyConfig();
+  const [initialSyncDone, setInitialSyncDone] = useState(false);
 
   // Restore & debounced persist per-route scroll position (never writes synchronously inside scroll handler)
   useEffect(() => {
@@ -241,7 +245,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
     let cancelled = false;
 
     async function initData() {
-      if (isCloudSyncEnabled()) {
+      if (!isLocalOnly && !syncAuthLocked && isCloudSyncEnabled()) {
         await syncWithCentralDb(db).catch((err) => {
           console.error("Central DB sync warning:", err);
         });
@@ -250,19 +254,20 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
         await ensureDefaultUserGoals().catch((err) => {
           console.error("Failed to seed default user goals:", err);
         });
+        setInitialSyncDone(true);
       }
     }
 
     initData();
 
-    if (!isCloudSyncEnabled()) {
+    if (isLocalOnly || syncAuthLocked || !isCloudSyncEnabled()) {
       return () => {
         cancelled = true;
       };
     }
 
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !useLoggerStore.getState().syncAuthLocked && !isLocalOnly) {
         syncWithCentralDb(db).catch(() => {});
       }
     };
@@ -274,7 +279,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
       window.removeEventListener("focus", handleVisibility);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
+  }, [isLocalOnly, syncAuthLocked]);
 
   const handleAction = (action: QuickActionType) => {
     triggerHaptic(8);
@@ -309,7 +314,8 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
             : "pb-[calc(6.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8"
         }`}
       >
-        {syncAuthLocked && <SyncAuthModal />}
+        {syncAuthLocked && !isLocalOnly && <SyncAuthModal />}
+        <OnboardingWizardGate initialSyncDone={initialSyncDone} />
 
         <AnimatePresence initial={false}>
           <PageTransitionStage
@@ -369,7 +375,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
           />
         )}
 
-        {activeSheet === "ai-scan" && (
+        {activeSheet === "ai-scan" && !isLocalOnly && (
           <AiMealScannerSheet
             open
             date={activeDate}
@@ -378,7 +384,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
           />
         )}
 
-        {activeSheet === "meal-ideas" && (
+        {activeSheet === "meal-ideas" && !isLocalOnly && (
           <AiMealIdeasDrawer
             open
             date={activeDate}

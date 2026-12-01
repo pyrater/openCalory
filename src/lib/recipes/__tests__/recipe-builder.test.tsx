@@ -371,6 +371,7 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
       });
 
       // Today should have both entries in their original meal categories.
+      fireEvent.click(screen.getByRole('button', { name: 'Meals' }));
       await waitFor(async () => {
         const todayLogs = await db.foodLogs.where('date').equals('2026-11-14').toArray();
         expect(todayLogs).toHaveLength(2);
