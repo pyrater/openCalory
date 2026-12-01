@@ -31,7 +31,14 @@ async function getHandler(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const catalogItems = await searchServerCatalog(q, { limit, region });
+  let catalogItems: Awaited<ReturnType<typeof searchServerCatalog>> = [];
+  let catalogError: string | undefined;
+  try {
+    catalogItems = await searchServerCatalog(q, { limit, region });
+  } catch {
+    console.error('Server catalog search unavailable.');
+    catalogError = 'Server catalog temporarily unavailable.';
+  }
 
   if (!includeOnline) {
     const items = deduplicateSearchResults(catalogItems).slice(0, limit);
@@ -39,12 +46,13 @@ async function getHandler(request: NextRequest): Promise<NextResponse> {
       {
         items,
         source: 'catalog' as const,
+        ...(catalogError ? { partialError: catalogError } : {}),
         providersUsed: ['catalog'],
       },
       {
         status: 200,
         headers: {
-          'Cache-Control': 'private, max-age=60',
+          'Cache-Control': catalogError ? 'no-store' : 'private, max-age=60',
         },
       }
     );
@@ -57,18 +65,19 @@ async function getHandler(request: NextRequest): Promise<NextResponse> {
 
   const merged = deduplicateSearchResults([...catalogItems, ...liveResult.items]).slice(0, limit);
   const providersUsed = ['catalog', ...liveResult.providersUsed];
+  const partialError = [catalogError, liveResult.partialError].filter(Boolean).join(' ');
 
   return NextResponse.json(
     {
       items: merged,
       source: 'catalog+live' as const,
-      ...(liveResult.partialError ? { partialError: liveResult.partialError } : {}),
+      ...(partialError ? { partialError } : {}),
       providersUsed,
     },
     {
       status: 200,
       headers: {
-        'Cache-Control': 'private, max-age=60',
+        'Cache-Control': catalogError ? 'no-store' : 'private, max-age=60',
       },
     }
   );
