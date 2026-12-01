@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS, getRequestProfile } from '@/lib/auth/sync-auth';
 import { hasProfileScopedShortcut, hasProfileShortcut, isProfileMode } from '@/lib/auth/profile-registry';
 import { getShortcutSyncStatus, withProfileDatabase } from '@/lib/db/server-db';
+import { getAppleHealthInstaller } from '@/lib/auth/apple-health-installer';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ async function readStatus(configured: boolean, importConfigured = configured) {
   }
 
   return NextResponse.json(
-    { configured, connected, lastSyncedAt, household: isProfileMode(), importConfigured },
+    { configured, connected, lastSyncedAt, household: isProfileMode(), importConfigured, installer: await getAppleHealthInstaller() },
     { status: 200, headers: NO_STORE_HEADERS }
   );
 }

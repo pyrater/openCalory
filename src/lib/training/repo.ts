@@ -357,26 +357,30 @@ export async function renameSession(sessionId: string, title: string): Promise<v
   await patchSession(sessionId, (session) => ({ ...session, title: title.trim().slice(0, 80) || undefined }));
 }
 
-type HistoryEdit =
-  | { date: string; title: string; notes: string; sets: { id: string; patch: SetPatch }[] }
-  | { activity: ManualWorkout };
+interface HistoryEdit {
+  date: string;
+  title: string;
+  notes: string;
+  sets: { id: string; patch: SetPatch }[];
+  activities: ManualWorkout[];
+  expectedUpdatedAt: number;
+}
 
 export async function editCompletedSession(sessionId: string, edit: HistoryEdit): Promise<void> {
   if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
-  const date = z.iso.date().parse('activity' in edit ? edit.activity.date : edit.date);
+  const date = z.iso.date().parse(edit.date);
+  const activities = edit.activities.map(activity => manualWorkoutSchema.parse({ ...activity, date }));
+  if (new Set(activities.map(activity => activity.id)).size !== activities.length) throw new Error('Duplicate workout activities.');
   await db.transaction('rw', db.workoutSessions, db.workoutSets, async () => {
     const existing = await db.workoutSessions.get(sessionId);
     if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
     if (existing?.status !== 'completed') throw new Error('This completed workout is no longer available.');
 
-    const changes = 'activity' in edit ? [] : edit.sets;
-    const updatedActivity = 'activity' in edit ? manualWorkoutSchema.parse(edit.activity) : null;
-    if (updatedActivity && !existing.activities?.some((activity) => activity.id === updatedActivity.id)) {
-      throw new Error('This exercise is no longer in the workout.');
+    if (existing.updatedAt !== edit.expectedUpdatedAt) {
+      throw new Error('This workout changed while you were editing it. Close and reopen the editor.');
     }
+    const changes = edit.sets;
     const dateChanged = date !== existing.date;
-    const activities = existing.activities?.map((activity) => updatedActivity && updatedActivity.id === activity.id
-      ? updatedActivity : dateChanged ? { ...activity, date } : activity);
     if (dateChanged || changes.length) {
       const sets = await db.workoutSets.where('sessionId').equals(sessionId).toArray();
       const byId = new Map(changes.map(({ id, patch }) => [id, patch]));
@@ -388,7 +392,7 @@ export async function editCompletedSession(sessionId: string, edit: HistoryEdit)
     if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
     await db.workoutSessions.put({
       ...existing, date, activities,
-      ...('activity' in edit ? {} : { title: edit.title.trim().slice(0, 80) || undefined, notes: edit.notes.trim() || undefined }),
+      title: edit.title.trim().slice(0, 80) || undefined, notes: edit.notes.trim() || undefined,
       updatedAt: nextUpdatedAt(existing.updatedAt),
     });
   });

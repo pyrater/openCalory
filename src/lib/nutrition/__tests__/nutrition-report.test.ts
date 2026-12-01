@@ -30,6 +30,13 @@ describe('nutrition reports', () => {
       'No nutrient data',
     ]);
     expect(report?.days[0].details).toEqual([]);
+    expect(report?.analysis).toMatchObject({
+      loggedDays: 2, calendarDays: 3, entries: 3,
+      daily: [600, null, 0], average: { calories: 300, protein: 10, carbs: 40, fat: 8 },
+      macroEnergy: [80, 320, 144],
+    });
+    expect(report?.nutrients[0]).toMatchObject({ average: 40, entries: 2, days: 1, unit: 'mg' });
+    expect(report?.nutrients[1]).toMatchObject({ average: null, entries: 0, days: 0 });
   });
 
   it('shows only opted-in details within the range and keeps empty food days unlogged', () => {

@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
+  ExternalLink,
   RefreshCw,
   Smartphone,
 } from 'lucide-react';
@@ -17,23 +19,23 @@ import { getTodayIsoDate } from '@/stores/logger-store';
 import { KG_TO_LB } from '@/components/weight/weigh-in-drawer';
 import { triggerHaptic } from '@/lib/motion';
 
+interface ShortcutInstaller {
+  downloadAvailable: boolean;
+  iCloudUrl: string | null;
+}
+
 export function AppleHealthShortcutCard() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [connected, setConnected] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [household, setHousehold] = useState(false);
   const [importConfigured, setImportConfigured] = useState(false);
+  const [installer, setInstaller] = useState<ShortcutInstaller | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [copiedField, setCopiedField] = useState<'url' | 'header' | 'steps' | null>(
     null
   );
   const [origin, setOrigin] = useState('https://your-opencalory.vercel.app');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      setOrigin(window.location.origin);
-    }
-  }, []);
 
   const endpointUrl = `${origin}/api/weight/latest?tz=Asia/Manila`;
   const importUrl = `${origin}/api/weight/import`;
@@ -66,21 +68,25 @@ export function AppleHealthShortcutCard() {
           lastSyncedAt?: string | null;
           household?: boolean;
           importConfigured?: boolean;
+          installer?: ShortcutInstaller;
         };
         setConfigured(Boolean(data.configured));
         setConnected(Boolean(data.connected));
         setLastSyncedAt(data.lastSyncedAt ?? null);
         setHousehold(Boolean(data.household));
         setImportConfigured(Boolean(data.importConfigured));
+        setInstaller(data.installer ?? null);
       } else {
         setConfigured(false);
         setConnected(false);
         setLastSyncedAt(null);
+        setInstaller(null);
       }
     } catch {
       setConfigured(false);
       setConnected(false);
       setLastSyncedAt(null);
+      setInstaller(null);
     } finally {
       setIsChecking(false);
     }
@@ -88,6 +94,7 @@ export function AppleHealthShortcutCard() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      setOrigin(window.location.origin);
       void checkShortcutStatus();
     }, 0);
     return () => clearTimeout(timer);
@@ -170,6 +177,35 @@ export function AppleHealthShortcutCard() {
         </button>
       </div>
 
+      {installer && (
+        <div className="rounded-xl bg-surface-sub/60 border border-border/50 p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {installer.downloadAvailable && (
+              <a
+                href="/api/weight/shortcut"
+                download="OpenCalory-Apple-Health.shortcut"
+                className="touch-target tactile-press inline-flex items-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"
+              >
+                <Download className="size-4" aria-hidden="true" /> Download Shortcut
+              </a>
+            )}
+            {installer.iCloudUrl && (
+              <a
+                href={installer.iCloudUrl}
+                referrerPolicy="no-referrer"
+                className="touch-target tactile-press inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
+              >
+                <ExternalLink className="size-4" aria-hidden="true" /> Install via iCloud
+              </a>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {installer.downloadAvailable ? 'On your iPhone, open the downloaded file in Files and tap Add Shortcut.' : 'On your iPhone, open the iCloud link and tap Get Shortcut.'}{' '}
+            If Shortcuts asks for connection details, use the endpoint and key for this profile. Run it once to grant Apple Health access.
+          </p>
+        </div>
+      )}
+
       {/* Server Key Status & Collapsible Setup Guide */}
       <details className="group rounded-xl bg-surface-sub/60 border border-border/50 p-3 space-y-2.5 text-xs">
         <summary className="cursor-pointer select-none list-none flex items-center justify-between gap-2">
@@ -211,7 +247,7 @@ export function AppleHealthShortcutCard() {
         )}
         {configured === true && !connected && (
           <p className="text-[11px] text-muted-foreground">
-            Server API key is ready. Build and run your iOS Shortcut once to verify and mark this integration as <strong className="text-foreground font-medium">Connected</strong>.
+            Server API key is ready. {installer ? 'Install and run' : 'Build and run'} your iOS Shortcut once to verify and mark this integration as <strong className="text-foreground font-medium">Connected</strong>.
           </p>
         )}
         {configured === true && connected && lastSyncedAt && (

@@ -175,6 +175,10 @@ describe('WeighInDrawer & AppleHealthShortcutCard', () => {
             configured: true,
             connected: false,
             lastSyncedAt: null,
+            installer: {
+              downloadAvailable: true,
+              iCloudUrl: 'https://www.icloud.com/shortcuts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            },
           }),
           {
             status: 200,
@@ -201,6 +205,12 @@ describe('WeighInDrawer & AppleHealthShortcutCard', () => {
     await waitFor(() => {
       expect(screen.getByText(/apple health ios shortcut/i)).toBeInTheDocument();
       expect(screen.getByText(/^awaiting shortcut setup$/i)).toBeInTheDocument();
+      const download = screen.getByRole('link', { name: 'Download Shortcut' });
+      expect(download).toHaveAttribute('href', '/api/weight/shortcut');
+      expect(download).toHaveAttribute('download', 'OpenCalory-Apple-Health.shortcut');
+      expect(screen.getByRole('link', { name: 'Install via iCloud' })).toHaveAttribute(
+        'href', 'https://www.icloud.com/shortcuts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
       expect(
         screen.getAllByText(/\/api\/weight\/latest\?tz=Asia\/Manila/i).length
       ).toBeGreaterThan(0);
@@ -217,6 +227,7 @@ describe('WeighInDrawer & AppleHealthShortcutCard', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/^connected$/i)).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Download Shortcut' })).not.toBeInTheDocument();
       expect(screen.getByText(/last shortcut sync/i)).toBeInTheDocument();
     });
 

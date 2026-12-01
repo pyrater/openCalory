@@ -23,7 +23,7 @@ Offline food search, Timeline / Meals, guided setup, Local-Only mode, metric and
 | **Workout and strength tracking** | Log cardio and strength workouts, estimate calories burned, and [edit completed workouts](#edit-a-completed-workout). [Set tracking, routines, personal records, and consistency charts](#strength-training) were adapted from NachoFit. |
 | **Meal sharing** | [Share one food, a whole meal, or selected entries](#share-a-meal-or-food) by link. Recipients preview the portions and nutrition before copying entries into their own diary. |
 | **Pantry and AI meal planning** | Track pantry and fridge inventory and use it to plan meals. [Adapted from NachoFit](#pantry-and-ai-meal-planning). |
-| **Nutrition PDF reports** | Preview calories, macros, and selected nutrients over a date range, then [download a PDF](#nutrition-report) generated in your browser. |
+| **Nutrition PDF reports** | Review calorie trends, macro energy, and nutrient data coverage in a [downloadable PDF](#nutrition-report) generated in your browser. |
 | **Apple Health for households** | The fork extends [Apple Health Shortcut sync](#apple-health-ios-shortcut-sync) with a revocable key per profile. Household imports require that profile’s key; the global key cannot write weigh-ins. |
 
 Household profiles require a self-hosted Node.js server with persistent local SQLite and HTTPS in production. The Vercel badge below still deploys the upstream project.
@@ -34,11 +34,11 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 - **Diary views:** Switch between [Timeline and Meals](#diary-views) on Home or Food Log. Both pages remember the same choice in this browser.
 - **Guided setup and privacy:** Set nutrition targets with [guided setup](#guided-setup-and-local-only-mode), or pause sync and integrations with Local-Only on a single-user install.
-- **Apple Health:** [Import weigh-ins with an iOS Shortcut](#apple-health-ios-shortcut-sync). Repeating a date updates the Apple Health entry without overwriting manual or Garmin readings.
+- **Apple Health:** The [iOS Shortcut card](#apple-health-ios-shortcut-sync) can offer a signed file download or iCloud install link supplied by the server administrator. No shortcut is bundled, and profile settings are not filled in automatically.
 - **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
 - **Food Log:** Share one food, a meal, or selected foods with a short, self-hosted link. Use the native share sheet for Messages or Mail, or copy the link. Short links expire after 30 days.
-- **Workout History:** Expand a session and choose [**Edit workout**](#edit-a-completed-workout) to correct it in place. You can also edit an individual activity from the expanded card.
-- **Nutrition reports:** Choose a date range, preview daily totals and optional details, and [download the preview as a PDF](#nutrition-report). The app generates it in your browser without uploading it.
+- **Workout History:** Expand a session and choose [**Edit workout**](#edit-a-completed-workout) to change its details or add, edit, and remove activities in one place.
+- **Nutrition reports:** [Preview and download a PDF](#nutrition-report) with a calorie trend, macro-energy donut, nutrient coverage bars, and daily records. Unlogged days stay visible as gaps, not zeros.
 - **Workout logging:** [Backdate workouts](#workout-logging) from **Add exercise**. Blank workouts are discarded when you leave the session, and **History** shows total logged exercise time. Logged days are visible in the [consistency heatmap](#strength-training) in both light and dark themes.
 - **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
 - **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#main---2026-12-01) for details.
@@ -47,23 +47,14 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 This tracks selective ports, not a wholesale merge. Source and fork links pin exact commits. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation.
 
-**[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** reviewed through [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a), against fork code at [`93cd74f`](https://github.com/pyrater/openCalory/commit/93cd74f15407b7e4c622078d54a1e22052f6f82a).
+**[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** reviewed through [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a), against fork code at [`93cd74f`](https://github.com/pyrater/openCalory/commit/93cd74f15407b7e4c622078d54a1e22052f6f82a). Catalog ports came from [upstream PR #7](https://github.com/NathanP278/openCalory/pull/7).
 
-| Source commit(s) | Fork commit | What was adapted |
+| Source commit(s) | Fork commit(s) | What landed |
 | --- | --- | --- |
 | [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | [`cda018a`][upstream-port] | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
 | [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs. Dietary preferences are saved with the profile but are not passed to AI meal generation. |
 | [`509c29f`](https://github.com/NathanP278/openCalory/commit/509c29f1777505b929118278beaa695df69d28c1), [`e9f69f7`](https://github.com/NathanP278/openCalory/commit/e9f69f739bfedc2bfd0f9672343c7d99afa33f83), [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a) | [`cda018a`][upstream-port] | Local-Only for single-user installs. Server-enforced mode keeps the bundled catalog and session checks available and is incompatible with household mode. |
 | [`b40bea6`](https://github.com/NathanP278/openCalory/commit/b40bea6448341f6429e159b16980877d60d2cf71) | [`cda018a`][upstream-port] | Apple Health Shortcut imports and export filtering. Household writes require a profile-scoped key; manual and Garmin entries remain separate. |
-
-[upstream-port]: https://github.com/pyrater/openCalory/commit/cda018adf2501856bfb72a5ed2b23be3ccd79c6d
-
-**Not imported in this batch:** the [fixed AI streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c), [AI dietary constraints](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec), and the [upstream v0.3.0 version bump](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa). The fork retains its existing AI timeouts, which distinguish waiting for initial output from a stalled reply.
-
-**Published catalog ports** from [upstream PR #7](https://github.com/NathanP278/openCalory/pull/7):
-
-| Source commit | Fork commit(s) | What landed |
-| --- | --- | --- |
 | [`3f9954c`](https://github.com/NathanP278/openCalory/commit/3f9954c72c1bbc16a1474a084e4d8d8f0d7a87d0) | [`97d4a85`](https://github.com/pyrater/openCalory/commit/97d4a8510e4d58e3789bc6f3d2b5b57fcac78e88) | Cherry-picked: worker detection, Safari OPFS handles, and gzip detection. |
 | [`82a1982`](https://github.com/NathanP278/openCalory/commit/82a198266426b620b2dc907ff6cb8c7f4fc07699) | [`b8091c7`](https://github.com/pyrater/openCalory/commit/b8091c7123ad8de82a9b09cccfd6b710619d53ff) | Cherry-picked: offline reopening, stall detection, worker cleanup, and Settings retry. |
 | [`10dd8ad`](https://github.com/NathanP278/openCalory/commit/10dd8ad2d2f9a152feab17f6545a10b49b9e935d) | [`ab3b2b8`](https://github.com/pyrater/openCalory/commit/ab3b2b8c8eee4ec9e6f48a2def0ac80ff05dcdc5), [`60affdc`](https://github.com/pyrater/openCalory/commit/60affdca7e2a0ea88aa543c810f6415aeb6ffd59) | Adapted: same-host static archive for the bundled catalog, with search fallback, diagnostics, and custom catalog support retained. |
@@ -72,18 +63,18 @@ This tracks selective ports, not a wholesale merge. Source and fork links pin ex
 | [`8d1dd6e`](https://github.com/NathanP278/openCalory/commit/8d1dd6eac3b0455a4ebbcbf0698eeea4e515c768) | [`864c254`](https://github.com/pyrater/openCalory/commit/864c25494b186b0aaa23728ae75d4cdb3ba4f949), [`b9daaa8`](https://github.com/pyrater/openCalory/commit/b9daaa8a11825b3bf324aa61431f2002b9e39f27), [`60affdc`](https://github.com/pyrater/openCalory/commit/60affdca7e2a0ea88aa543c810f6415aeb6ffd59) | Adapted: generated-worker lint and cache test updates, plus a Docker-compatible manifest trace. |
 | [`81b6801`](https://github.com/NathanP278/openCalory/commit/81b68019814ed40f9640ea396b8c7964c417f649) | [`5cf777f`](https://github.com/pyrater/openCalory/commit/5cf777fcb70f14f8b904c80c546741b0ed399a62), [`b9daaa8`](https://github.com/pyrater/openCalory/commit/b9daaa8a11825b3bf324aa61431f2002b9e39f27) | Adapted: worker startup fallback, cleanup, and zero-byte stream handling under the fork’s cache rules. |
 | [`34dbd64`](https://github.com/NathanP278/openCalory/commit/34dbd64cf04aae7b43a20b90d0c150d9c46cb606) | [`5c07ce1`](https://github.com/pyrater/openCalory/commit/5c07ce1e02ca7fc47ab7817e51ba372bb6eb1e7f) | Docs only: recorded the catalog changes as unreleased; did not adopt the upstream version bump. |
-| [`3ed56ce`](https://github.com/NathanP278/openCalory/commit/3ed56ce898def4174a88dfe41e09edccd7499e5c) | — | Merge commit not imported separately; its changes are tracked above. |
+| [`3ed56ce`](https://github.com/NathanP278/openCalory/commit/3ed56ce898def4174a88dfe41e09edccd7499e5c) | — | Catalog merge commit not imported separately; its changes are tracked above. |
+| NachoFit [`a66d7c1`](https://github.com/rnachoc/NachoFit/commit/a66d7c1fdbafc604946bd20e34e8ab8ec1661562) | [`7f7917c`][nachofit-port] | Live strength sessions and routines. |
+| NachoFit [`c426a8c`](https://github.com/rnachoc/NachoFit/commit/c426a8c2566e9d53abcffeb55cc9f396f2a52eb1) | [`7f7917c`][nachofit-port] | Personal records and exercise progress charts. |
+| NachoFit [`707efc6`](https://github.com/rnachoc/NachoFit/commit/707efc6a3229f0b450c71690dbf716a78e575400) | [`7f7917c`][nachofit-port] | Training consistency heatmap, not the Spanish rebrand. |
+| NachoFit [`ac5eace`](https://github.com/rnachoc/NachoFit/commit/ac5eace52b6fe6f82f6fc19ad4372ed7699d6d0a) | [`7f7917c`][nachofit-port] | Pantry and fridge inventory. |
+| NachoFit [`787ac50`](https://github.com/rnachoc/NachoFit/commit/787ac50e44312ff85043e9466497c3fa21f55ede) | [`7f7917c`][nachofit-port] | AI meal planning. |
+| NachoFit [`31e1288`](https://github.com/rnachoc/NachoFit/commit/31e1288b52ef38c8164b325e7b537e851124a7af) | [`7f7917c`][nachofit-port] | Keep the local diary and pending changes when server storage is not persistent. |
 
-**[NachoFit](https://github.com/rnachoc/NachoFit):** these features were adapted together in fork commit [`7f7917c`](https://github.com/pyrater/openCalory/commit/7f7917c286637d301ecae5b0f5709e7108248ced).
+**Not imported in the latest openCalory batch:** the [fixed AI streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c), [AI dietary constraints](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec), and the [upstream v0.3.0 version bump](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa). The fork retains its existing AI timeouts, which distinguish waiting for initial output from a stalled reply.
 
-| Source commit | Adapted feature |
-| --- | --- |
-| [`a66d7c1`](https://github.com/rnachoc/NachoFit/commit/a66d7c1fdbafc604946bd20e34e8ab8ec1661562) | Live strength sessions and routines. |
-| [`c426a8c`](https://github.com/rnachoc/NachoFit/commit/c426a8c2566e9d53abcffeb55cc9f396f2a52eb1) | Personal records and exercise progress charts. |
-| [`707efc6`](https://github.com/rnachoc/NachoFit/commit/707efc6a3229f0b450c71690dbf716a78e575400) | Training consistency heatmap, not the Spanish rebrand. |
-| [`ac5eace`](https://github.com/rnachoc/NachoFit/commit/ac5eace52b6fe6f82f6fc19ad4372ed7699d6d0a) | Pantry and fridge inventory. |
-| [`787ac50`](https://github.com/rnachoc/NachoFit/commit/787ac50e44312ff85043e9466497c3fa21f55ede) | AI meal planning. |
-| [`31e1288`](https://github.com/rnachoc/NachoFit/commit/31e1288b52ef38c8164b325e7b537e851124a7af) | Keep the local diary and pending changes when server storage is not persistent. |
+[upstream-port]: https://github.com/pyrater/openCalory/commit/cda018adf2501856bfb72a5ed2b23be3ccd79c6d
+[nachofit-port]: https://github.com/pyrater/openCalory/commit/7f7917c286637d301ecae5b0f5709e7108248ced
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FNathanP278%2FopenCalory&env=USDA_API_KEY,AI_BASE_URL,AI_API_KEY,AI_MODEL,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,SYNC_ACCESS_KEY,SHORTCUT_API_KEY&envDescription=All%20environment%20variables%20are%20optional.%20Add%20Turso%20for%20cloud%20sync%20and%20an%20OpenAI-compatible%20vision%20API%20for%20AI%20meal%20scanning.&project-name=opencalory&repository-name=opencalory)
 
@@ -162,7 +153,7 @@ Adapted from upstream’s [guided setup](https://github.com/NathanP278/openCalor
 2. Select the nutrient summaries you want. **Food diary**, **Weight**, and **Workouts** are optional and off by default.
 3. Select **Preview report**, check the contents, then select **Download PDF**. If you change the settings, preview the report again before downloading.
 
-Days with no food entries are marked **Unlogged**, not zero intake. Nutrient averages use only days that have data for that nutrient, and the report shows how many food entries supplied a value.
+The preview and PDF include a calorie trend, a macro-energy donut, nutrient data coverage bars, and daily records. Days with no food entries appear as gaps in the trend and as **Unlogged** in the appendix, not zero intake. Nutrient averages use days with recorded values; the coverage bars show how many food entries supplied a value, not how close you are to a dietary target.
 
 The preview and PDF use only records available in the active profile’s browser storage. Workout details cover completed sessions and any manual or Garmin history already cached on this device. The report does not trigger a sync, upload, or share.
 
@@ -191,8 +182,8 @@ In **Workouts → History**, tap **Sync Garmin** at the top right, beside the **
 #### Edit a completed workout
 
 1. Open **Workouts → History** and expand the workout you want to correct.
-2. Choose **Edit workout** beside **Delete from history** to change the name, date, notes, or tracked sets. For an individual activity’s duration, calories, or other details, choose **Edit exercise** beside that activity instead.
-3. Select **Save changes** to update the existing workout, or **Cancel** to leave it unchanged. Changing the date moves the whole session, including its activities and sets.
+2. Choose **Edit workout** to reopen the session. Change its name, date, notes, or tracked sets, or use **Add activity**, **Edit**, and **Remove** to manage individual cardio or strength activities.
+3. Select **Save changes** to update the existing workout, or **Cancel** to discard the edits. Changing the date moves the whole session, including its activities and sets. Editing history does not start or replace an active workout.
 
 Completed training sessions and their edits are stored in this browser for the active profile. Garmin imports remain read-only.
 
@@ -430,6 +421,8 @@ All variables are **server-side only** and **optional**. Copy `.env.example` to 
 | `TURSO_AUTH_TOKEN` | No | — | Auth token for Turso Cloud. Also accepts `DATABASE_AUTH_TOKEN`. |
 | `SYNC_ACCESS_KEY` | No | — | Passphrase protecting `/api/db/sync` and `/api/ai/*`. Strongly recommended on public deployments. |
 | `SHORTCUT_API_KEY` | No | — | Legacy single-user Apple Health Shortcut key. Household imports require a profile-scoped Shortcut key. |
+| `APPLE_HEALTH_SHORTCUT_FILE` | No | — | Absolute server path to a shareable, Apple-signed `.shortcut` file with no private data or live credentials. |
+| `APPLE_HEALTH_SHORTCUT_ICLOUD_URL` | No | — | Shared iCloud Shortcut URL for the optional install link. |
 | `LOCAL_ONLY` | No | `false` | Enforce Local-Only on the server. Incompatible with household mode. |
 | `NEXT_PUBLIC_LOCAL_ONLY` | No | `false` | Build-time alternative for enforcing Local-Only; use `LOCAL_ONLY` for a prebuilt Docker image. |
 
@@ -456,7 +449,11 @@ For AI, sync and server failures in Docker, see [server diagnostics](docs/server
 
 ### Apple Health iOS Shortcut Sync
 
-Open **Settings → Apple Health iOS Shortcut → Setup Guide & Endpoint Details**. In single-user mode, configure `SHORTCUT_API_KEY` on the server. In household mode, use the revocable Shortcut key for the profile whose weight you want to sync. Never put the key in the URL or share it as a login credential.
+Open **Settings → Sync & AI → Apple Health iOS Shortcut**. If your deployment offers **Download Shortcut**, open the downloaded `.shortcut` in Files on your iPhone and tap **Add Shortcut**. **Install via iCloud** is the link-based alternative when configured. Run the shortcut once and approve the Apple Health permissions. A shared shortcut does not automatically receive the current profile’s credentials; answer any import questions using the endpoint and key for your profile.
+
+To offer a download, export the workflow from Apple's Shortcuts app as **File → Anyone** and set `APPLE_HEALTH_SHORTCUT_FILE` to its absolute path on the server (e.g. `/app/data/OpenCalory-Apple-Health.shortcut` with Docker Compose). To offer an iCloud install link, set `APPLE_HEALTH_SHORTCUT_ICLOUD_URL` to Apple’s **Copy iCloud Link** URL. These artifacts are shared across profiles: **never include a real Shortcut key or health data**. Use [Apple import questions](https://support.apple.com/guide/shortcuts/add-import-questions-to-shared-shortcuts-apdf330fd3a0/ios) for profile-specific fields. openCalory serves the file unchanged; it does not sign or personalize it. The buttons stay hidden until configured.
+
+For manual setup, open **Setup Guide & Endpoint Details**. In single-user mode, configure `SHORTCUT_API_KEY` on the server. In household mode, use the revocable Shortcut key for the profile whose weight you want to sync. Never put the key in the URL or share it as a login credential.
 
 **Export to Apple Health:** Use the Personal Automation guide in Settings. The endpoint:
 

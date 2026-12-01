@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Download } from 'lucide-react';
 import { AppShell } from '@/components/shell/app-shell';
+import { NutritionReportPreview } from '@/components/trends/nutrition-report-preview';
 import { getBoundProfileStorageId, isProfileDocumentLocked, profileSessionLockedEvent } from '@/lib/auth/profile-client';
 import { addDaysIso } from '@/lib/training/weekdays';
 import { getTodayIsoDate } from '@/stores/logger-store';
-import { MAX_REPORT_DAYS, REPORT_NUTRIENTS, reportDates, reportSections, type NutritionReport, type ReportNutrient } from '@/lib/nutrition/nutrition-report';
+import { MAX_REPORT_DAYS, REPORT_NUTRIENTS, reportDates, type NutritionReport, type ReportNutrient } from '@/lib/nutrition/nutrition-report';
 import { readNutritionReport, type ReportOptions } from '@/lib/nutrition/nutrition-report-data';
 import { createNutritionPdf } from '@/lib/nutrition/nutrition-report-pdf';
 
@@ -74,7 +75,7 @@ export default function NutritionReportPage() {
   }
 
   return <AppShell>
-    <main className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 px-4 pt-4 pb-8 sm:px-6 sm:pt-6">
+    <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-4 pt-4 pb-8 sm:px-6 sm:pt-6">
       <header className="space-y-2">
         <Link href="/trends" className="touch-target inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" aria-hidden="true" /> Trends</Link>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Nutrition Report</h1>
@@ -111,29 +112,14 @@ export default function NutritionReportPage() {
           </fieldset>
         </form>
         {error && <p role="alert" className="rounded-xl border border-border p-3 text-sm">{error}</p>}
-        {preview && <section aria-label="Report preview" className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        {preview && <section aria-label="Report preview" className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-muted-foreground" role="status">Report preview ready</p>
             <button type="button" onClick={download} disabled={busy !== null} className={action}>
               <Download className="size-4" aria-hidden="true" /> {busy === 'pdf' ? 'Creating PDF…' : 'Download PDF'}
             </button>
           </div>
-          <article aria-label="Nutrition report contents" className="space-y-5">
-            <header className="space-y-1">
-              <h2 className="text-xl font-bold">{preview.title}</h2>
-              <p className="text-sm tabular-nums">{preview.period}</p>
-              <p className="text-sm text-muted-foreground">{preview.coverage}</p>
-            </header>
-            {reportSections(preview).map(section => <section key={section.title} className="space-y-2">
-              <h3 className="border-b border-border pb-2 font-semibold">{section.title}</h3>
-              <dl className="space-y-2">
-                {section.rows.map(({ label, lines }, index) => <div key={`${label}-${index}`} className="grid min-w-0 gap-0.5 px-2 py-1 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-2">
-                  <dt className="text-sm font-semibold tabular-nums">{label}</dt>
-                  {lines.map((line, item) => <dd key={item} className="min-w-0 text-sm text-muted-foreground wrap-anywhere tabular-nums sm:col-start-2">{line}</dd>)}
-                </div>)}
-              </dl>
-            </section>)}
-          </article>
+          <NutritionReportPreview report={preview} />
         </section>}
       </>}
     </main>

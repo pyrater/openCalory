@@ -395,19 +395,13 @@ function HistoryCard({ session, onEdit }: { session: WorkoutSession; onEdit: (ed
               );
             })}
           {session.activities?.map((activity) => (
-            <div key={activity.id} className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
+            <div key={activity.id}>
                 <p className="text-sm font-medium break-words">{activity.name}</p>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {[activity.kind === "strength" ? `${activity.sets} × ${activity.reps}` : "Cardio",
                     activity.durationMinutes !== undefined ? `${activity.durationMinutes} min` : null,
                     activity.calories !== undefined ? `${activity.calories} kcal` : null].filter(Boolean).join(" · ")}
                 </p>
-              </div>
-              <button type="button" onClick={() => { setConfirm(false); onEdit({ session, activity }); }}
-                aria-label={`Edit exercise: ${activity.name}`} className="inline-flex min-h-11 items-center gap-1 rounded-full liquid-pill-glass px-3 text-xs">
-                <Pencil size={14} aria-hidden="true" /> Edit exercise
-              </button>
             </div>
           ))}
           {session.notes && <p className="text-xs text-muted-foreground border-t border-border/60 pt-2">📝 {session.notes}</p>}

@@ -24,6 +24,7 @@ type Kind = ManualWorkout["kind"];
 export interface WorkoutFormProps {
   editing?: ManualWorkout | null;
   date?: string;
+  workoutDate?: string;
   onSave: (workout: ManualWorkout) => Promise<unknown>;
   onCancel?: () => void;
   submitLabel?: string;
@@ -39,14 +40,15 @@ function presetScope(profileId?: string) {
   const id = profileId ?? (profile ? (profile.isOwner ? "owner" : profile.id) : "local");
   return `profile-${id.replace(/[^a-zA-Z0-9_-]/g, "_")}-`;
 }
-export function WorkoutForm({ editing = null, date: initialDate, onSave, onCancel, submitLabel, profileId }: WorkoutFormProps) {
+export function WorkoutForm({ editing = null, date: initialDate, workoutDate, onSave, onCancel, submitLabel, profileId }: WorkoutFormProps) {
   const goals = useLiveQuery(() => db.userGoals.get("active"), []);
   const weightUnit = goals?.weightUnit === "lb" ? "lb" : "kg";
   const [kind, setKind] = useState<Kind>(editing?.kind ?? "cardio");
   const [name, setName] = useState(editing ? (findActivity(editing.kind, editing.name) ? editing.name : SAVED_ENTRY) : "");
   const [customName, setCustomName] = useState("");
   const [activityQuery, setActivityQuery] = useState("");
-  const [selectedDate, setDate] = useState(initialDate ?? editing?.date ?? todayIso());
+  const [entryDate, setDate] = useState(initialDate ?? editing?.date ?? todayIso());
+  const selectedDate = workoutDate ?? entryDate;
   const [duration, setDuration] = useState(editing?.durationMinutes === undefined ? "" : String(editing.durationMinutes));
   const [distance, setDistance] = useState(editing?.distanceKm === undefined ? "" : String(editing.distanceKm));
   const [bodyWeight, setBodyWeight] = useState("");
@@ -127,7 +129,7 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
       weightKg: measuredWeightKg,
     });
     if (!result.success) { setError("Check the date, duration, and workout details before saving."); return; }
-    if (saveAsReusable || name === CUSTOM_ENTRY) {
+    if (workoutDate === undefined && (saveAsReusable || name === CUSTOM_ENTRY)) {
       try {
         saveWorkoutPreset({ id: `${presetIdPrefix}${kind}-${selectedName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80)}`, name: selectedName, kind,
           activityName: name === CUSTOM_ENTRY ? selectedName : undefined, distanceKm, speedMph: speed,
@@ -142,15 +144,15 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
     finally { setSaving(false); }
   };
 
-  return <section id="workout-entry-form" className="bg-card border border-border/50 rounded-2xl p-4 sm:p-5 space-y-4" aria-labelledby="workout-form-heading">
-    <div className="flex items-center gap-2.5"><span className="w-9 h-9 rounded-xl bg-[var(--macro-calories)]/15 text-[var(--macro-calories)] grid place-items-center">{kind === "cardio" ? <Footprints className="w-4 h-4" aria-hidden="true" /> : <Dumbbell className="w-4 h-4" aria-hidden="true" />}</span><div><h2 id="workout-form-heading" className="text-base font-bold">{editing ? "Edit workout" : "Log a workout"}</h2><p className="text-[11px] text-muted-foreground">{initialDate ? "Changing the date applies to the whole workout when you save." : "Manual entries save on this device and sync when available."}</p></div></div>
+  return <section id="workout-entry-form" className="bg-card border border-border/50 rounded-2xl p-4 sm:p-5 space-y-4" aria-labelledby={workoutDate === undefined ? "workout-form-heading" : undefined}>
+    {workoutDate === undefined && <div className="flex items-center gap-2.5"><span className="w-9 h-9 rounded-xl bg-[var(--macro-calories)]/15 text-[var(--macro-calories)] grid place-items-center">{kind === "cardio" ? <Footprints className="w-4 h-4" aria-hidden="true" /> : <Dumbbell className="w-4 h-4" aria-hidden="true" />}</span><div><h2 id="workout-form-heading" className="text-base font-bold">{editing ? "Edit workout" : "Log a workout"}</h2><p className="text-[11px] text-muted-foreground">{initialDate ? "Changing the date applies to the whole workout when you save." : "Manual entries save on this device and sync when available."}</p></div></div>}
     <form onSubmit={handleSubmit} className="space-y-3">
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Workout type">{(["cardio", "strength"] as const).map(choice => <button key={choice} type="button" onClick={() => { if (choice !== kind) { setKind(choice); setName(""); setActivityQuery(""); setError(""); } }} aria-pressed={kind === choice} className={`touch-target rounded-xl border px-3 py-2.5 text-xs font-semibold capitalize flex items-center justify-center gap-2 ${kind === choice ? "border-foreground/40 bg-foreground/10 text-foreground" : "border-border text-muted-foreground"}`}>{choice === "cardio" ? <Footprints className="w-4 h-4" aria-hidden="true" /> : <Dumbbell className="w-4 h-4" aria-hidden="true" />}{choice}</button>)}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="min-w-0 text-xs font-medium space-y-1.5 sm:col-span-2"><label htmlFor="exercise-search">Find an exercise</label><input id="exercise-search" type="search" value={activityQuery} onChange={e => setActivityQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(); }} placeholder={kind === "cardio" ? "Filter by activity or pace (e.g. run 9 mph)" : "Filter by exercise (e.g. bench press)"} className={fieldClass} aria-describedby="exercise-search-feedback" /><span id="exercise-search-feedback" aria-live="polite" className="block text-[11px] font-normal text-muted-foreground">{matches === 0 ? "No matching exercises." : `${matches} ${matches === 1 ? "exercise" : "exercises"} available. Choose one below.`}</span></div>
         <label className="min-w-0 text-xs font-medium space-y-1.5"><span>Activity / exercise</span><select value={name} onChange={e => { const value = e.target.value; setName(value); if (value !== CUSTOM_ENTRY) setCustomName(""); const presetChoice = savedChoices.find(choice => choice.kind === kind && `preset:${choice.id}` === value); if (presetChoice) { setExplicitMet(presetChoice.met === undefined ? "" : String(presetChoice.met)); setDuration(presetChoice.durationMinutes === undefined ? "" : String(presetChoice.durationMinutes)); setDistance(presetChoice.distanceKm === undefined ? "" : String(presetChoice.distanceKm)); setDistanceUnit("km"); setManualSpeed(presetChoice.speedMph === undefined ? "" : String(presetChoice.speedMph)); setAverageWatts(presetChoice.averageWatts === undefined ? "" : String(presetChoice.averageWatts)); setResistance(presetChoice.resistance === undefined ? "" : String(presetChoice.resistance)); setCaloriesDraft(null); } }} className={fieldClass}><option value="">Choose {kind === "cardio" ? "an activity" : "an exercise"}</option>{editing?.kind === kind && <option value={SAVED_ENTRY}>{editing.name} (saved entry)</option>}{selectedOutsideFilter && <option value={selectedActivity.name}>{selectedActivity.name}</option>}{listChoices.map(choice => <option key={`saved:${choice.id}`} value={`preset:${choice.id}`}>{choice.name} (saved)</option>)}{groups.map(group => <optgroup key={group.label} label={group.label}>{group.activities.map(activity => <option key={activity.name} value={activity.name}>{activity.name}</option>)}</optgroup>)}<option value={CUSTOM_ENTRY}>Custom {kind === "cardio" ? "activity" : "exercise"}…</option></select></label>
         {name === CUSTOM_ENTRY && <label className="text-xs font-medium space-y-1.5"><span>Custom {kind === "cardio" ? "activity" : "exercise"} name</span><input required maxLength={120} value={customName} onChange={e => setCustomName(e.target.value)} className={fieldClass} placeholder={kind === "cardio" ? "e.g. Trail run" : "e.g. Kettlebell complex"} /></label>}
-        <label className="min-w-0 text-xs font-medium space-y-1.5"><span>Date</span><input required type="date" value={selectedDate} onChange={e => setDate(e.target.value)} className={fieldClass} /></label>
+        {workoutDate === undefined && <label className="min-w-0 text-xs font-medium space-y-1.5"><span>Date</span><input required type="date" value={selectedDate} onChange={e => setDate(e.target.value)} className={fieldClass} /></label>}
         {kind === "strength" && <><label className="text-xs font-medium space-y-1.5"><span>Sets</span><input required type="number" min="1" max="999" step="1" value={sets} onChange={e => setSets(e.target.value)} className={fieldClass} /></label><label className="text-xs font-medium space-y-1.5"><span>Reps per set</span><input required type="number" min="1" max="9999" step="1" value={reps} onChange={e => setReps(e.target.value)} className={fieldClass} /></label><label className="text-xs font-medium space-y-1.5"><span>Weight lifted ({weightUnit}) <span className="text-muted-foreground font-normal">(optional)</span></span><input type="number" min="0" step="0.1" value={weightInput ?? (weightKg === undefined ? "" : Number((weightUnit === "lb" ? weightKg * KG_TO_LB : weightKg).toFixed(1)))} onChange={e => setWeightInput(e.target.value)} placeholder={`e.g. 40 ${weightUnit}`} className={fieldClass} /></label></>}
         <label className="text-xs font-medium space-y-1.5"><span>Duration (minutes){kind === "strength" && <span className="text-muted-foreground font-normal"> (optional)</span>}</span><input required={kind === "cardio"} type="number" min="0.1" max={MAX_WORKOUT_MINUTES} step="any" value={duration} onChange={e => setDuration(e.target.value)} placeholder="30" className={fieldClass} /></label>
         {kind === "cardio" && <><label className="text-xs font-medium space-y-1.5"><span>Distance <span className="text-muted-foreground font-normal">(optional)</span></span><div className="flex gap-2"><input aria-label={`Distance (${distanceUnit})`} type="number" min="0" step="any" value={distance} onChange={e => setDistance(e.target.value)} placeholder={distanceUnit === "mi" ? "2" : "5"} className={fieldClass} /><select aria-label="Distance unit" value={distanceUnit} onChange={e => { const mi = e.target.value === "mi"; if (distance !== "") setDistance(String(Number(distance) * (mi ? 1 / 1.609344 : 1.609344))); setDistanceUnit(mi ? "mi" : "km"); }} className="rounded-xl border border-border bg-background px-2 text-xs"><option value="km">km</option><option value="mi">miles</option></select></div></label><label className="text-xs font-medium space-y-1.5"><span>Average speed (mph) <span className="text-muted-foreground font-normal">(optional)</span></span><input aria-label="Average speed (mph)" type="number" min="0" step="any" value={derivedSpeed !== undefined ? Number(derivedSpeed.toFixed(2)) : manualSpeed || (editing?.speedMph !== undefined ? editing.speedMph : "")} onChange={e => { setManualSpeed(e.target.value); if (e.target.value) setDistance(""); }} placeholder="e.g. 6" className={fieldClass} /></label>{speed !== undefined && <p className="sm:col-span-2 text-xs text-muted-foreground" aria-live="polite">Average speed: {speed.toFixed(2)} mph</p>}</>}
@@ -174,7 +176,7 @@ export function WorkoutForm({ editing = null, date: initialDate, onSave, onCance
           </p>
         </div>
       </div>
-      {(name === CUSTOM_ENTRY || !savedChoices.some(choice => choice.name === selectedName && choice.kind === kind)) && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={saveAsReusable} onChange={e => setSaveAsReusable(e.target.checked)} />Save this custom workout for reuse</label>}
+      {workoutDate === undefined && (name === CUSTOM_ENTRY || !savedChoices.some(choice => choice.name === selectedName && choice.kind === kind)) && <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={saveAsReusable} onChange={e => setSaveAsReusable(e.target.checked)} />Save this custom workout for reuse</label>}
 
 
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
