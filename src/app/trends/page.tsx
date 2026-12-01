@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, BarChart3, Plus, Scale } from 'lucide-react';
+import { Activity, BarChart3, FileText, Plus, Scale } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
@@ -269,6 +270,9 @@ export default function TrendsPage() {
               <span>Weigh In</span>
             </button>
 
+            <Link href="/trends/nutrition-report" prefetch={false} className="touch-target inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 min-h-11 text-xs font-semibold hover:bg-surface-sub">
+              <FileText className="size-4" aria-hidden="true" /> Nutrition Report
+            </Link>
             <SettingsHeaderLink />
           </div>
         </header>

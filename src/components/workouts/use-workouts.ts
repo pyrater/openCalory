@@ -29,6 +29,13 @@ function readLocal(key: string): { workouts: Workout[]; pending: PendingState } 
   return { workouts: [], pending: { workouts: [], deletedIds: [] } };
 }
 
+/** Read the active browser profile's workout history without syncing or importing. */
+export function readCachedWorkouts(): Workout[] {
+  if (isProfileDocumentLocked()) return [];
+  const { workouts, pending } = readLocal(localKey());
+  return mergeWorkouts(workouts, pending);
+}
+
 export function useWorkouts() {
   const keyRef = useRef("");
   const pendingRef = useRef<PendingState>({ workouts: [], deletedIds: [] });

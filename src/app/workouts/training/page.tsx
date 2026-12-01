@@ -4,12 +4,13 @@ import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarDays, ChevronDown, Dumbbell, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronDown, Dumbbell, Pencil, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { SettingsHeaderLink } from "@/components/shell/settings-header-link";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PageStagger, StaggerItem } from "@/components/motion/motion-primitives";
 import { RoutineEditorSheet } from "@/components/training/routine-editor-sheet";
+import { HistoryEditorSheet, type HistoryEditor } from "@/components/training/history-editor-sheet";
 import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
 import { useExerciseNames } from "@/components/training/use-exercise-names";
@@ -50,6 +51,7 @@ function TrainingDashboard() {
   };
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
   const [workoutEditor, setWorkoutEditor] = useState<ManualWorkout | "new" | null>(null);
+  const [historyEditor, setHistoryEditor] = useState<HistoryEditor | null>(null);
   const workoutState = useWorkouts();
   const [garminMessage, setGarminMessage] = useState("");
   const syncGarmin = async () => {
@@ -84,7 +86,7 @@ function TrainingDashboard() {
   }, [history, workoutState.workouts]);
 
   const workoutHistory = (rows: HistoryEntry[]) => (
-    <WorkoutHistory entries={rows} renderSession={(session) => <HistoryCard session={session} />}
+    <WorkoutHistory entries={rows} renderSession={(session) => <HistoryCard session={session} onEdit={setHistoryEditor} />}
       onEdit={setWorkoutEditor} onDelete={workoutState.remove} />
   );
 
@@ -157,9 +159,6 @@ function TrainingDashboard() {
             {workoutState.error || garminMessage}
             {workoutState.error && <button type="button" onClick={() => workoutState.setError("")} className="ml-2 underline">Dismiss</button>}
           </p>
-        )}
-        {tab === "history" && (
-          <WorkoutActivityLog state={workoutState} editor={workoutEditor} setEditor={setWorkoutEditor} onSaved={() => setTab("history")} />
         )}
         {tab === "history" && (
           <section className="space-y-3" aria-labelledby="workout-history-heading">
@@ -291,6 +290,8 @@ function TrainingDashboard() {
 
       </PageStagger>
 
+      <WorkoutActivityLog state={workoutState} editor={workoutEditor} setEditor={setWorkoutEditor} onSaved={() => setTab("history")} />
+      <HistoryEditorSheet editor={historyEditor} onClose={() => setHistoryEditor(null)} />
       <RoutineEditorSheet routineId={editingRoutineId} onClose={() => setEditingRoutineId(null)} />
     </AppShell>
   );
@@ -349,19 +350,19 @@ function RoutineCard({
   );
 }
 
-function HistoryCard({ session }: { session: WorkoutSession }) {
+function HistoryCard({ session, onEdit }: { session: WorkoutSession; onEdit: (editor: HistoryEditor) => void }) {
   const [open, setOpen] = useState(false);
   const exerciseName = useExerciseNames(open && Boolean(session.exercises.length));
   const [confirm, setConfirm] = useState(false);
-  const sets = useLiveQuery(
-    () => (open ? db.workoutSets.where("sessionId").equals(session.id).toArray() : Promise.resolve([] as WorkoutSet[])),
+  const sets = useLiveQuery<WorkoutSet[] | null>(
+    () => (open ? db.workoutSets.where("sessionId").equals(session.id).toArray() : null),
     [open, session.id]
   );
   const durationMin = sessionDurationMinutes(session);
 
   return (
     <article className={cardClass} data-testid="history-card">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
+      <button type="button" onClick={() => { setOpen(!open); setConfirm(false); }} aria-expanded={open} className="w-full flex items-center justify-between gap-2 text-left">
         <div className="min-w-0">
           <h3 className="text-base font-semibold text-foreground truncate">{sessionTitle(session)}</h3>
           <p className="text-[11px] text-muted-foreground">
@@ -394,28 +395,41 @@ function HistoryCard({ session }: { session: WorkoutSession }) {
               );
             })}
           {session.activities?.map((activity) => (
-            <div key={activity.id}>
-              <p className="text-sm font-medium break-words">{activity.name}</p>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {[activity.kind === "strength" ? `${activity.sets} × ${activity.reps}` : "Cardio",
-                  activity.durationMinutes !== undefined ? `${activity.durationMinutes} min` : null,
-                  activity.calories !== undefined ? `${activity.calories} kcal` : null].filter(Boolean).join(" · ")}
-              </p>
+            <div key={activity.id} className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium break-words">{activity.name}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {[activity.kind === "strength" ? `${activity.sets} × ${activity.reps}` : "Cardio",
+                    activity.durationMinutes !== undefined ? `${activity.durationMinutes} min` : null,
+                    activity.calories !== undefined ? `${activity.calories} kcal` : null].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <button type="button" onClick={() => { setConfirm(false); onEdit({ session, activity }); }}
+                aria-label={`Edit exercise: ${activity.name}`} className="inline-flex min-h-11 items-center gap-1 rounded-full liquid-pill-glass px-3 text-xs">
+                <Pencil size={14} aria-hidden="true" /> Edit exercise
+              </button>
             </div>
           ))}
           {session.notes && <p className="text-xs text-muted-foreground border-t border-border/60 pt-2">📝 {session.notes}</p>}
           <p className="text-xs text-muted-foreground tabular-nums">
             Volume: {Math.round(computeVolumeKg(sets ?? [])).toLocaleString("en-US")} kg
           </p>
-          {confirm ? (
-            <button type="button" onClick={() => void deleteSession(session.id)} className="h-9 px-4 rounded-full bg-destructive text-white text-xs font-semibold">
-              Confirm delete session
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={session.exercises.length > 0 && !sets}
+              onClick={() => { setConfirm(false); onEdit({ session, sets: sets ?? [] }); }}
+              className="inline-flex min-h-11 items-center gap-1 rounded-full liquid-pill-glass px-3 text-xs disabled:opacity-50">
+              <Pencil size={14} aria-hidden="true" /> Edit workout
             </button>
-          ) : (
-            <button type="button" onClick={() => setConfirm(true)} className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Delete from history
-            </button>
-          )}
+            {confirm ? (
+              <button type="button" onClick={() => void deleteSession(session.id)} className="min-h-11 px-3 rounded-full bg-destructive text-white text-xs font-semibold">
+                Confirm delete session
+              </button>
+            ) : (
+              <button type="button" onClick={() => setConfirm(true)} className="inline-flex min-h-11 items-center gap-1 rounded-full liquid-pill-glass px-3 text-xs text-destructive">
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Delete from history
+              </button>
+            )}
+          </div>
         </div>
       )}
     </article>

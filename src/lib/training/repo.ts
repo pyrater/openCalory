@@ -1,6 +1,8 @@
 import { trainingDb as db, trainingId as generateId } from '@/lib/training/training-db';
 import { sessionDurationMinutes } from './session-duration';
 import { manualWorkoutSchema, type ManualWorkout } from '@/lib/workouts/model';
+import { isProfileDocumentLocked } from '@/lib/auth/profile-client';
+import { z } from 'zod';
 import { getTodayIsoDate } from '@/stores/logger-store';
 import type { WeekdayKey } from '@/types/nutrition';
 import type {
@@ -355,6 +357,43 @@ export async function renameSession(sessionId: string, title: string): Promise<v
   await patchSession(sessionId, (session) => ({ ...session, title: title.trim().slice(0, 80) || undefined }));
 }
 
+type HistoryEdit =
+  | { date: string; title: string; notes: string; sets: { id: string; patch: SetPatch }[] }
+  | { activity: ManualWorkout };
+
+export async function editCompletedSession(sessionId: string, edit: HistoryEdit): Promise<void> {
+  if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
+  const date = z.iso.date().parse('activity' in edit ? edit.activity.date : edit.date);
+  await db.transaction('rw', db.workoutSessions, db.workoutSets, async () => {
+    const existing = await db.workoutSessions.get(sessionId);
+    if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
+    if (existing?.status !== 'completed') throw new Error('This completed workout is no longer available.');
+
+    const changes = 'activity' in edit ? [] : edit.sets;
+    const updatedActivity = 'activity' in edit ? manualWorkoutSchema.parse(edit.activity) : null;
+    if (updatedActivity && !existing.activities?.some((activity) => activity.id === updatedActivity.id)) {
+      throw new Error('This exercise is no longer in the workout.');
+    }
+    const dateChanged = date !== existing.date;
+    const activities = existing.activities?.map((activity) => updatedActivity && updatedActivity.id === activity.id
+      ? updatedActivity : dateChanged ? { ...activity, date } : activity);
+    if (dateChanged || changes.length) {
+      const sets = await db.workoutSets.where('sessionId').equals(sessionId).toArray();
+      const byId = new Map(changes.map(({ id, patch }) => [id, patch]));
+      const setIds = new Set(sets.map(set => set.id));
+      if (changes.some(({ id }) => !setIds.has(id))) throw new Error('A set is no longer in the workout.');
+      const updated = sets.filter((set) => dateChanged || byId.has(set.id)).map((set) => ({ ...applySetPatch(set, byId.get(set.id) ?? {}), date }));
+      if (updated.length) await db.workoutSets.bulkPut(updated);
+    }
+    if (isProfileDocumentLocked()) throw new Error('Profile session changed. Reload before editing.');
+    await db.workoutSessions.put({
+      ...existing, date, activities,
+      ...('activity' in edit ? {} : { title: edit.title.trim().slice(0, 80) || undefined, notes: edit.notes.trim() || undefined }),
+      updatedAt: nextUpdatedAt(existing.updatedAt),
+    });
+  });
+}
+
 export async function saveSessionActivity(sessionId: string, activity: ManualWorkout): Promise<void> {
   await db.transaction('rw', db.workoutSessions, db.workoutSets, async () => {
     let dateChanged = false;
@@ -521,14 +560,16 @@ function mutateSet(setId: string, mutate: (set: WorkoutSet) => WorkoutSet): Prom
 }
 
 export function updateSet(setId: string, patch: SetPatch): Promise<WorkoutSet> {
-  return mutateSet(setId, (existing) => {
-    const next: WorkoutSet = { ...existing, updatedAt: nextUpdatedAt(existing.updatedAt) };
-    if ('reps' in patch) next.reps = cleanNumber(patch.reps, 0, 1000, 0);
-    if ('weightKg' in patch) next.weightKg = cleanNumber(patch.weightKg, 0, 2000, 2);
-    if ('rpe' in patch) next.rpe = cleanNumber(patch.rpe, 1, 10, 1);
-    if ('note' in patch) next.note = patch.note?.trim() ? patch.note : undefined;
-    return next;
-  });
+  return mutateSet(setId, (existing) => applySetPatch(existing, patch));
+}
+
+function applySetPatch(existing: WorkoutSet, patch: SetPatch): WorkoutSet {
+  const next: WorkoutSet = { ...existing, updatedAt: nextUpdatedAt(existing.updatedAt) };
+  if ('reps' in patch) next.reps = cleanNumber(patch.reps, 0, 1000, 0);
+  if ('weightKg' in patch) next.weightKg = cleanNumber(patch.weightKg, 0, 2000, 2);
+  if ('rpe' in patch) next.rpe = cleanNumber(patch.rpe, 1, 10, 1);
+  if ('note' in patch) next.note = patch.note?.trim() ? patch.note : undefined;
+  return next;
 }
 
 export function setSetCompleted(

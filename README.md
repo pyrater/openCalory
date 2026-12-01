@@ -13,8 +13,9 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 | **Multi-user household profiles** | One self-hosted server can serve multiple people. Each profile has its own unlock key, browser store, server SQLite database and sync state. The original diary stays with the owner, and everyone shares the food catalog. See the [household setup guide](docs/household-profiles.md). |
 | **Optional TOTP two-factor login** | Each household profile can enable authenticator-app verification. Sign-in then requires the profile unlock key and a six-digit authenticator code or a single-use recovery code. See [two-step verification](docs/household-profiles.md#optional-two-step-verification). |
 | **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
-| **Workout logging** | Log cardio and strength workouts, estimate calories burned from a built-in activity catalog, or import workouts from Garmin Connect. See [Workout Logging](#workout-logging). |
+| **Workout logging** | Log cardio and strength workouts, estimate calories burned, and [edit completed workouts](#edit-a-completed-workout). Garmin Connect imports appear in the same history and are read-only. See [Workout Logging](#workout-logging). |
 | **Calories by meal** | Assign foods to Breakfast, Lunch, Dinner, or Snack. Both the Dashboard and Food Log list foods by meal and show calorie subtotals for the selected day. See [Meal Breakdown](#meal-breakdown). |
+| **Nutrition report** | Preview daily calories, macros, and selected nutrients over a date range, then download a PDF generated in your browser. See [Nutrition Report](#nutrition-report). |
 | **Meal sharing** | Send a link to a whole meal, one food, or selected foods. The recipient previews the portions and nutrition and can copy them into their own Food Log. See [Share a meal or food](#share-a-meal-or-food). |
 | **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
 | **Meal Prep** | Manage recipes, custom foods, and your pantry from one menu. The pantry and AI meal planner were **Adapted from NachoFit**. See [Meal Prep](#meal-prep). |
@@ -33,7 +34,9 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 - **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
 - **Food Log:** Share one food, a meal, or selected foods with a short, self-hosted link. Use the native share sheet for Messages or Mail, or copy the link. Short links expire after 30 days.
-- **Workouts:** **Today → + Log a workout** starts a session. Session names update from logged activities unless you rename them. [Garmin workout sync](#workout-logging) is at the top right of **History**, and the consistency grid resizes to fit the available space.
+- **Workout History:** Expand a session and choose [**Edit workout**](#edit-a-completed-workout) to correct it in place. You can also edit an individual activity from the expanded card.
+- **Nutrition reports:** Choose a date range, preview daily totals and optional details, and [download the preview as a PDF](#nutrition-report). The app generates it in your browser without uploading it.
+- **Workout logging:** [Backdate workouts](#workout-logging) from **Add exercise**. Blank workouts are discarded when you leave the session, and **History** shows total logged exercise time. Logged days are visible in the [consistency heatmap](#strength-training) in both light and dark themes.
 - **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
 - **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
 
@@ -123,9 +126,27 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 - **Nutrition Data Portability:** Export/import nutrition JSON backups (`opencalory-backup.json`) and export nutrition logs to CSV. The separate strength, pantry, and meal planning data described below are not included.
 - **PWA & Theme Support:** Installable on iOS, Android, and desktop with dark, light, and system themes.
 
+### Nutrition Report
+
+1. Open **Trends → Nutrition Report**. Set the **Start date** and **End date** (up to 366 days, inclusive).
+2. Select the nutrient summaries you want. **Food diary**, **Weight**, and **Workouts** are optional and off by default.
+3. Select **Preview report**, check the contents, then select **Download PDF**. If you change the settings, preview the report again before downloading.
+
+Days with no food entries are marked **Unlogged**, not zero intake. Nutrient averages use only days that have data for that nutrient, and the report shows how many food entries supplied a value.
+
+The preview and PDF use only records available in the active profile’s browser storage. Workout details cover completed sessions and any manual or Garmin history already cached on this device. The report does not trigger a sync, upload, or share.
+
 ### Workout Logging
 
-Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength. **Date** defaults to today for a new session; to log a past workout, change it before tapping **Add to session**. The date applies to the whole workout in **History** and the consistency heatmap. Choose **Finish → Save and finish** to save and go straight to **Workout History**. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+1. Open **Workouts → Today → + Log a workout**, then tap **Add exercise** to log cardio or strength.
+2. **Date** defaults to today for a new workout. To log a missed workout, pick the day you actually worked out before tapping **Add to session**. That date applies to the entire workout in **History** and the consistency heatmap.
+3. Choose **Finish → Save and finish** to save the workout and go straight to **History**.
+
+If you navigate to another page in the app from a blank manual workout, it’s discarded automatically. If you’ve added an exercise or saved a name or notes, use **Resume** to pick up where you left off.
+
+**History** adds up the durations you logged for individual exercises. If none have a duration, it shows elapsed session time instead.
+
+Enter duration and body weight for a calorie estimate. Strength entries can also record sets, reps, and weight lifted.
 
 Workout names update from what you log, for example `2 mi Run 23 min - 203 cal`. Tap the pencil beside the session name to rename it. Clear a custom name to return to automatic naming.
 
@@ -137,6 +158,14 @@ Estimates use the [2024 Adult Compendium of Physical Activities](https://pacompe
 
 In **Workouts → History**, tap **Sync Garmin** at the top right, beside the **Workouts** heading, to import recorded workouts from a linked Garmin Connect account. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
 
+#### Edit a completed workout
+
+1. Open **Workouts → History** and expand the workout you want to correct.
+2. Choose **Edit workout** beside **Delete from history** to change the name, date, notes, or tracked sets. For an individual activity’s duration, calories, or other details, choose **Edit exercise** beside that activity instead.
+3. Select **Save changes** to update the existing workout, or **Cancel** to leave it unchanged. Changing the date moves the whole session, including its activities and sets.
+
+Completed training sessions and their edits are stored in this browser for the active profile. Garmin imports remain read-only.
+
 ### Strength Training
 
 Open **Workouts** to train or resume an active session. These features were adapted from [NachoFit](https://github.com/rnachoc/NachoFit):
@@ -144,7 +173,7 @@ Open **Workouts** to train or resume an active session. These features were adap
 - **Live sessions and weekday routines:** Build routines, then track weight, reps, effort (RPE), and notes per set. New sets can use values from previous sessions, and the rest timer survives a page reload. [Source](https://github.com/rnachoc/NachoFit/commit/a66d7c1)
 - **Exercise catalog and custom exercises:** Search the bundled reference catalog or add your own exercises. See [data licenses and attribution](DATA_LICENSES.md#strength-training-exercise-catalog).
 - **Records and progress:** View personal bests and exercise trends for estimated one-rep max, weight, and volume. [Source](https://github.com/rnachoc/NachoFit/commit/c426a8c)
-- **Training consistency heatmap:** See the past year in a grid that scales with the screen. On narrow screens, it opens on the latest weeks; scroll back for older dates. Tap a logged day for details. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
+- **Training consistency heatmap:** Each filled square is a day with a logged workout, including cardio-only days. The outline marks today, even if no workout is logged. Tap a filled square for details. On narrow screens, scroll back from the latest weeks to see older dates. [Source](https://github.com/rnachoc/NachoFit/commit/707efc6)
 
 In a session, **Add exercise** logs cardio or strength with duration and calories; **Add exercise with live set tracking** opens the detailed set tracker. The **History** tab shows completed sessions alongside standalone workouts and Garmin activities. Activities logged inside a session appear only within that session. Training sessions are stored in this browser for the active profile and are not included in server sync or nutrition backups.
 
@@ -430,7 +459,7 @@ npm run build       # Build for production
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidelines, core principles, and pull request expectations.
 
-See the [project roadmap](todo.md) for planned and deferred work.
+See the [changelog](CHANGELOG.md) for release history and the [project roadmap](todo.md) for open and deferred work.
 
 ## License
 
