@@ -29,6 +29,39 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 [Compare upstream and fork on GitHub](https://github.com/NathanP278/openCalory/compare/main...pyrater:openCalory:main)
 
+### Latest changes (unreleased)
+
+- **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
+
+### Upstream commit tracker
+
+This tracks selective ports, not a wholesale merge. Source links use exact commit IDs; the fork links show where each change landed. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation, then add a row here.
+
+**[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** catalog batch reviewed through [PR #7 merge `3ed56ce`](https://github.com/NathanP278/openCalory/commit/3ed56ce898def4174a88dfe41e09edccd7499e5c).
+
+| Source commit | Fork commit(s) | What landed |
+| --- | --- | --- |
+| [`3f9954c`](https://github.com/NathanP278/openCalory/commit/3f9954c72c1bbc16a1474a084e4d8d8f0d7a87d0) | [`97d4a85`](https://github.com/pyrater/openCalory/commit/97d4a8510e4d58e3789bc6f3d2b5b57fcac78e88) | Cherry-picked: worker detection, Safari OPFS handles, and gzip detection. |
+| [`82a1982`](https://github.com/NathanP278/openCalory/commit/82a198266426b620b2dc907ff6cb8c7f4fc07699) | [`b8091c7`](https://github.com/pyrater/openCalory/commit/b8091c7123ad8de82a9b09cccfd6b710619d53ff) | Cherry-picked: offline reopening, stall detection, worker cleanup, and Settings retry. |
+| [`10dd8ad`](https://github.com/NathanP278/openCalory/commit/10dd8ad2d2f9a152feab17f6545a10b49b9e935d) | [`ab3b2b8`](https://github.com/pyrater/openCalory/commit/ab3b2b8c8eee4ec9e6f48a2def0ac80ff05dcdc5), [`60affdc`](https://github.com/pyrater/openCalory/commit/60affdca7e2a0ea88aa543c810f6415aeb6ffd59) | Adapted: same-host static archive for the bundled catalog, with search fallback, diagnostics, and custom catalog support retained. |
+| [`b27f2a9`](https://github.com/NathanP278/openCalory/commit/b27f2a94e7ff03521537c8634387cf63d0f8dd38) | [`b9daaa8`](https://github.com/pyrater/openCalory/commit/b9daaa8a11825b3bf324aa61431f2002b9e39f27) | Adapted: cache public WASM and worker assets without precaching a duplicate archive or caching private responses. |
+| [`0089964`](https://github.com/NathanP278/openCalory/commit/00899644004d91c0dbfd1d76e528d7f142159a45) | [`864c254`](https://github.com/pyrater/openCalory/commit/864c25494b186b0aaa23728ae75d4cdb3ba4f949), [`71b30c7`](https://github.com/pyrater/openCalory/commit/71b30c79aab292c0d1475b5fc5dea8dab24b1293) | Adapted: versioned catalog worker and build verification; retained the fork’s build settings. |
+| [`8d1dd6e`](https://github.com/NathanP278/openCalory/commit/8d1dd6eac3b0455a4ebbcbf0698eeea4e515c768) | [`864c254`](https://github.com/pyrater/openCalory/commit/864c25494b186b0aaa23728ae75d4cdb3ba4f949), [`b9daaa8`](https://github.com/pyrater/openCalory/commit/b9daaa8a11825b3bf324aa61431f2002b9e39f27), [`60affdc`](https://github.com/pyrater/openCalory/commit/60affdca7e2a0ea88aa543c810f6415aeb6ffd59) | Adapted: generated-worker lint and cache test updates, plus a Docker-compatible manifest trace. |
+| [`81b6801`](https://github.com/NathanP278/openCalory/commit/81b68019814ed40f9640ea396b8c7964c417f649) | [`5cf777f`](https://github.com/pyrater/openCalory/commit/5cf777fcb70f14f8b904c80c546741b0ed399a62), [`b9daaa8`](https://github.com/pyrater/openCalory/commit/b9daaa8a11825b3bf324aa61431f2002b9e39f27) | Adapted: worker startup fallback, cleanup, and zero-byte stream handling under the fork’s cache rules. |
+| [`34dbd64`](https://github.com/NathanP278/openCalory/commit/34dbd64cf04aae7b43a20b90d0c150d9c46cb606) | [`5c07ce1`](https://github.com/pyrater/openCalory/commit/5c07ce1e02ca7fc47ab7817e51ba372bb6eb1e7f) | Docs only: recorded the catalog changes as unreleased; did not adopt the upstream version bump. |
+| [`3ed56ce`](https://github.com/NathanP278/openCalory/commit/3ed56ce898def4174a88dfe41e09edccd7499e5c) | — | Merge commit not imported separately; its changes are tracked above. |
+
+**[NachoFit](https://github.com/rnachoc/NachoFit):** these features were adapted together in fork commit [`7f7917c`](https://github.com/pyrater/openCalory/commit/7f7917c286637d301ecae5b0f5709e7108248ced).
+
+| Source commit | Adapted feature |
+| --- | --- |
+| [`a66d7c1`](https://github.com/rnachoc/NachoFit/commit/a66d7c1fdbafc604946bd20e34e8ab8ec1661562) | Live strength sessions and routines. |
+| [`c426a8c`](https://github.com/rnachoc/NachoFit/commit/c426a8c2566e9d53abcffeb55cc9f396f2a52eb1) | Personal records and exercise progress charts. |
+| [`707efc6`](https://github.com/rnachoc/NachoFit/commit/707efc6a3229f0b450c71690dbf716a78e575400) | Training consistency heatmap, not the Spanish rebrand. |
+| [`ac5eace`](https://github.com/rnachoc/NachoFit/commit/ac5eace52b6fe6f82f6fc19ad4372ed7699d6d0a) | Pantry and fridge inventory. |
+| [`787ac50`](https://github.com/rnachoc/NachoFit/commit/787ac50e44312ff85043e9466497c3fa21f55ede) | AI meal planning. |
+| [`31e1288`](https://github.com/rnachoc/NachoFit/commit/31e1288b52ef38c8164b325e7b537e851124a7af) | Keep the local diary and pending changes when server storage is not persistent. |
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FNathanP278%2FopenCalory&env=USDA_API_KEY,AI_BASE_URL,AI_API_KEY,AI_MODEL,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,SYNC_ACCESS_KEY,SHORTCUT_API_KEY&envDescription=All%20environment%20variables%20are%20optional.%20Add%20Turso%20for%20cloud%20sync%20and%20an%20OpenAI-compatible%20vision%20API%20for%20AI%20meal%20scanning.&project-name=opencalory&repository-name=opencalory)
 
 <p align="center">
