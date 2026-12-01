@@ -4,7 +4,7 @@ import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarDays, ChevronDown, Dumbbell, Play, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronDown, Dumbbell, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { SettingsHeaderLink } from "@/components/shell/settings-header-link";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -13,7 +13,7 @@ import { RoutineEditorSheet } from "@/components/training/routine-editor-sheet";
 import { TrainingHeatmap } from "@/components/training/training-heatmap";
 import { formatSetShort } from "@/components/training/session-exercise-card";
 import { useExerciseNames } from "@/components/training/use-exercise-names";
-import { GarminWorkoutSync, WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
+import { WorkoutActivityLog } from "@/components/workouts/workout-activity-log";
 import { useWorkouts } from "@/components/workouts/use-workouts";
 import { WorkoutHistory, type HistoryEntry } from "@/components/workouts/workout-history";
 import type { ManualWorkout } from "@/lib/workouts/model";
@@ -50,6 +50,12 @@ function TrainingDashboard() {
   const [editingRoutineId, setEditingRoutineId] = useState<string | null>(null);
   const [workoutEditor, setWorkoutEditor] = useState<ManualWorkout | "new" | null>(null);
   const workoutState = useWorkouts();
+  const [garminMessage, setGarminMessage] = useState("");
+  const syncGarmin = async () => {
+    setGarminMessage("");
+    const imported = await workoutState.importGarmin();
+    if (imported != null) setGarminMessage(imported === 0 ? "No new Garmin workouts." : `Imported ${imported} Garmin ${imported === 1 ? "workout" : "workouts"}.`);
+  };
   const today = getTodayIsoDate();
   const todayKey = getWeekdayKey(today);
 
@@ -103,18 +109,29 @@ function TrainingDashboard() {
     <AppShell>
       <PageStagger className="flex flex-col gap-4 sm:gap-5 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
         <StaggerItem>
-          <header className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Workouts</h1>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Cardio, strength, and Garmin activities
-              </p>
+          <header>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight">Workouts</h1>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {tab === "history" && (
+                  <button
+                    type="button"
+                    onClick={() => void syncGarmin()}
+                    disabled={workoutState.busy || workoutState.loading}
+                    className="touch-target tactile-press shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-foreground hover:opacity-90 text-background text-xs font-semibold shadow-xs whitespace-nowrap disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${workoutState.busy ? "animate-spin" : ""}`} aria-hidden="true" />
+                    <span>{workoutState.busy ? "Syncing…" : workoutState.garminConnected ? "Sync Garmin" : "Import Garmin"}</span>
+                  </button>
+                )}
+                <SettingsHeaderLink />
+              </div>
             </div>
-            <SettingsHeaderLink />
+            <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Cardio, strength, and Garmin activities</p>
           </header>
         </StaggerItem>
 
-        {tab === "history" && <StaggerItem><GarminWorkoutSync state={workoutState} /></StaggerItem>}
+
         <StaggerItem>
           <SegmentedControl<Tab>
             role="tablist"
@@ -134,6 +151,12 @@ function TrainingDashboard() {
           />
         </StaggerItem>
 
+        {tab === "history" && (workoutState.error || garminMessage) && (
+          <p role="status" className="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
+            {workoutState.error || garminMessage}
+            {workoutState.error && <button type="button" onClick={() => workoutState.setError("")} className="ml-2 underline">Dismiss</button>}
+          </p>
+        )}
         {tab === "history" && (
           <WorkoutActivityLog state={workoutState} editor={workoutEditor} setEditor={setWorkoutEditor} onSaved={() => setTab("history")} />
         )}

@@ -33,7 +33,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 - **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
 - **Food Log:** Share one food, a meal, or selected foods with a short, self-hosted link. Use the native share sheet for Messages or Mail, or copy the link. Short links expire after 30 days.
-- **Workouts:** **Today → + Log a workout** starts a session. Session names update from logged activities unless you rename them. Garmin workout sync is above the tabs in **History**, and the consistency grid resizes to fit the available space.
+- **Workouts:** **Today → + Log a workout** starts a session. Session names update from logged activities unless you rename them. [Garmin workout sync](#workout-logging) is at the top right of **History**, and the consistency grid resizes to fit the available space.
 - **Meal Prep:** Recipes, Custom Foods, and Pantry & Meal Plan use the same full-width tab selector as Workouts.
 - **Offline catalog:** The downloaded catalog can reopen offline on supported browsers. Docker and custom `FOOD_CATALOG_DIR` downloads still work; the service worker does not cache signed-in pages or API replies. See the [changelog](CHANGELOG.md#unreleased) for details.
 
@@ -125,7 +125,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 ### Workout Logging
 
-Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength, then choose **Finish → Save and finish** to put it in History. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
+Open **Workouts → Today → + Log a workout** to start a session. Tap **Add exercise** to log cardio or strength, then choose **Finish → Save and finish** to save and go straight to **Workout History**. Choose an activity and enter duration and body weight for an estimate. Strength entries can also record sets, reps, and weight lifted.
 
 Workout names update from what you log, for example `2 mi Run 23 min - 203 cal`. Tap the pencil beside the session name to rename it. Clear a custom name to return to automatic naming.
 
@@ -135,7 +135,7 @@ Workout names update from what you log, for example `2 mi Run 23 min - 203 cal`.
 
 Estimates use the [2024 Adult Compendium of Physical Activities](https://pacompendium.com/adult-compendium/) where applicable. They are not measurements; lifted weight does not affect the estimate. You can save a workout without calorie information.
 
-In **Workouts → History**, use **Sync Garmin** above the tabs to import recorded workouts from a linked Garmin Connect account. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
+In **Workouts → History**, tap **Sync Garmin** at the top right, beside the **Workouts** heading, to import recorded workouts from a linked Garmin Connect account. Garmin calories are kept as reported when available. Neither estimated nor imported workout calories change your daily food calorie goal. See the [workout source notes](docs/workout-sources.md) for details.
 
 ### Strength Training
 

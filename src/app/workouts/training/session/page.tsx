@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, CheckCircle2, Dumbbell, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Dumbbell, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ExercisePickerSheet } from "@/components/training/exercise-picker-sheet";
@@ -26,7 +26,6 @@ import {
   saveSessionActivity,
   sessionActivityCalories,
   updateSessionNotes,
-  type SessionSummary,
 } from "@/lib/training/repo";
 import { formatShortDateEs } from "@/lib/training/weekdays";
 import { useRestTimerStore } from "@/stores/rest-timer-store";
@@ -71,8 +70,9 @@ export default function LiveSessionPage() {
   const [titleSaving, setTitleSaving] = useState(false);
   const [titleError, setTitleError] = useState("");
   const [finishOpen, setFinishOpen] = useState(false);
+  const [finishSaving, setFinishSaving] = useState(false);
+  const [finishError, setFinishError] = useState("");
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [summary, setSummary] = useState<SessionSummary | null>(null);
   const stopRest = useRestTimerStore((s) => s.stop);
   const elapsed = useElapsed(session?.startedAt);
 
@@ -95,47 +95,10 @@ export default function LiveSessionPage() {
   const activities = session?.activities ?? [];
   const activityCalories = sessionActivityCalories(activities);
 
-  if (summary) {
+  if (session === undefined || (session === null && finishSaving)) {
     return (
       <AppShell>
-        <div className="px-4 sm:px-6 pt-6 pb-8 max-w-xl mx-auto w-full space-y-4">
-          <div className="bg-card border border-border/50 rounded-3xl p-6 text-center space-y-3">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-foreground" aria-hidden="true" />
-            <h1 className="text-2xl font-bold tracking-tight">Session saved!</h1>
-            {summary.title && <p className="break-words text-sm font-semibold">{summary.title}</p>}
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-surface-sub rounded-2xl p-3">
-                <dt className="text-[11px] text-muted-foreground">Sets</dt>
-                <dd className="text-xl font-bold tabular-nums">{summary.completedSets}</dd>
-              </div>
-              <div className="bg-surface-sub rounded-2xl p-3">
-                <dt className="text-[11px] text-muted-foreground">Volume</dt>
-                <dd className="text-xl font-bold tabular-nums">{Math.round(summary.volumeKg).toLocaleString("en-US")} kg</dd>
-              </div>
-              <div className="bg-surface-sub rounded-2xl p-3">
-                <dt className="text-[11px] text-muted-foreground">Duration</dt>
-                <dd className="text-xl font-bold tabular-nums">{summary.durationMin} min</dd>
-              </div>
-            </dl>
-            {summary.activityCalories !== undefined && <p className="text-sm font-semibold">{summary.activityCalories.toLocaleString()} kcal from logged activities</p>}
-            {summary.discardedSets > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {summary.discardedSets} incomplete sets were discarded.
-              </p>
-            )}
-          </div>
-          <Link href="/workouts/training" className="block w-full h-12 rounded-full liquid-pill-primary text-sm font-semibold text-center leading-[3rem]">
-            Back to training
-          </Link>
-        </div>
-      </AppShell>
-    );
-  }
-
-  if (session === undefined) {
-    return (
-      <AppShell>
-        <p className="px-4 pt-8 text-sm text-muted-foreground">Loading session…</p>
+        <p className="px-4 pt-8 text-sm text-muted-foreground">{finishSaving ? "Saving workout…" : "Loading session…"}</p>
       </AppShell>
     );
   }
@@ -166,7 +129,7 @@ export default function LiveSessionPage() {
           </Link>
           <button
             type="button"
-            onClick={() => setFinishOpen(true)}
+            onClick={() => { setFinishError(""); setFinishOpen(true); }}
             className="h-10 px-5 rounded-full liquid-pill-primary text-sm font-semibold"
           >
             Finish
@@ -316,22 +279,31 @@ export default function LiveSessionPage() {
 
       <BottomSheet
         open={finishOpen}
-        onClose={() => setFinishOpen(false)}
+        onClose={() => { if (!finishSaving) setFinishOpen(false); }}
         title="Finish this session?"
         subtitle={`${completed.length} sets completed`}
         footer={
           <button
             type="button"
+            disabled={finishSaving}
             onClick={async () => {
-              triggerHaptic(20);
+              if (finishSaving) return;
+              setFinishSaving(true);
+              setFinishError("");
+              try {
+                await finishSession(session.id);
+              } catch {
+                setFinishSaving(false);
+                setFinishError("Could not save this workout. Please try again.");
+                return;
+              }
               stopRest();
-              const result = await finishSession(session.id);
-              setFinishOpen(false);
-              setSummary({ ...result, title: sessionTitle(session) });
+              triggerHaptic(20);
+              router.replace("/workouts/training?tab=history");
             }}
-            className="w-full h-12 rounded-full liquid-pill-primary text-sm font-semibold"
+            className="w-full h-12 rounded-full liquid-pill-primary text-sm font-semibold disabled:opacity-50"
           >
-            Save and finish
+            {finishSaving ? "Saving…" : "Save and finish"}
           </button>
         }
       >
@@ -340,6 +312,7 @@ export default function LiveSessionPage() {
             ? `${pending} sets are not marked complete and will be discarded. Only completed sets count.`
             : "All sets are marked complete. Nice work!"}
         </p>
+        {finishError && <p role="alert" className="text-sm text-destructive">{finishError}</p>}
       </BottomSheet>
 
       <BottomSheet
