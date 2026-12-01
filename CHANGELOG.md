@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Timeline / Meals** views on Home and Food Log, with a shared browser preference, calorie subtotals by meal, and existing Food Log sharing in Meals view.
+- Guided nutrition setup on first run and under **Settings → Targets**.
+- Local-Only Mode for single-user installs, with a browser setting and a server-enforced option. It does not bypass household authentication.
+- Apple Health weigh-in import through iOS Shortcuts. In household mode it requires a profile-specific Shortcut key. Repeat imports for the same date update that day’s Apple Health entry without replacing Garmin or manual readings.
+
 ### Fixed
 - The offline catalog worker now bundles separately and is verified at build time. It supports Safari's OPFS sync handles, handles already-decompressed downloads, and can reopen a downloaded catalog without an internet connection.
 - Stalled catalog workers release their storage handles, and Settings offers **Retry Offline Sync**. A server catalog error no longer prevents search from trying online providers.
@@ -14,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The bundled catalog downloads from a versioned static URL on the same host. Custom `FOOD_CATALOG_DIR` catalogs still download through the API. The manifest route no longer loads the database client.
 - The service worker caches the worker and SQLite WASM, not the duplicate catalog archive or authenticated responses.
+- Apple Health exports skip readings imported from Apple Health to avoid sending them back.
 
 ## [v0.2.6] - 2026-11-25
 

@@ -4,6 +4,14 @@
 
 It stores your nutrition data locally in your browser (`IndexedDB`) for instant offline speed, optionally syncs across devices via SQLite or [Turso](https://turso.tech), and integrates with any OpenAI-compatible vision API for meal photo scanning, nutrition label OCR, and macro-fitting meal ideas—with zero subscriptions or third-party account lock-in.
 
+[Features](#features) · [Self-hosting](#self-hosting-guide) · [Integrations](#optional-integrations) · [What this fork adds](#what-this-fork-adds) · [Upstream commit tracker](#upstream-commit-tracker)
+
+> **Preview documentation:** Timeline / Meals, guided setup, Local-Only mode, and Apple Health import are not yet available in the published fork or its Docker image. See the [upstream commit tracker](#upstream-commit-tracker) for their status.
+
+<p align="center">
+  <img src="docs/images/hero-ecosystem.png" alt="openCalory cross-device ecosystem showcase across Desktop Dashboard, Tablet Trends and Adaptive TDEE, and Mobile Dashboard" width="100%" />
+</p>
+
 ## What this fork adds
 
 `pyrater/openCalory` builds on [NathanP278/openCalory](https://github.com/NathanP278/openCalory). Here are the main differences in this fork:
@@ -14,13 +22,13 @@ It stores your nutrition data locally in your browser (`IndexedDB`) for instant 
 | **Optional TOTP two-factor login** | Each household profile can enable authenticator-app verification. Sign-in then requires the profile unlock key and a six-digit authenticator code or a single-use recovery code. See [two-step verification](docs/household-profiles.md#optional-two-step-verification). |
 | **Garmin Index weight sync** | Each profile can import its own Garmin Connect weigh-ins directly through the official Garmin Personal API, without a companion app. Run a manual history import first; a continuously running server then checks for new readings and syncs up to once per day. Weight only; no body-composition data. See the [Garmin setup guide](docs/garmin-scale.md). |
 | **Workout logging** | Log cardio and strength workouts, estimate calories burned, and [edit completed workouts](#edit-a-completed-workout). Garmin Connect imports appear in the same history and are read-only. See [Workout Logging](#workout-logging). |
-| **Calories by meal** | Assign foods to Breakfast, Lunch, Dinner, or Snack. Both the Dashboard and Food Log list foods by meal and show calorie subtotals for the selected day. See [Meal Breakdown](#meal-breakdown). |
+| **Meal logging** | Assign a meal category when adding, backdating, or editing an entry. On Food Log, share a whole meal from its group heading. See [Meal Breakdown](#meal-breakdown). |
 | **Nutrition report** | Preview daily calories, macros, and selected nutrients over a date range, then download a PDF generated in your browser. See [Nutrition Report](#nutrition-report). |
 | **Meal sharing** | Send a link to a whole meal, one food, or selected foods. The recipient previews the portions and nutrition and can copy them into their own Food Log. See [Share a meal or food](#share-a-meal-or-food). |
 | **Strength training · Adapted from NachoFit** | Track individual sets, follow weekday routines, and see personal records, exercise charts, and a yearly training heatmap. See [Strength Training](#strength-training). |
 | **Meal Prep** | Manage recipes, custom foods, and your pantry from one menu. The pantry and AI meal planner were **Adapted from NachoFit**. See [Meal Prep](#meal-prep). |
 | **Local diary sync protection · Adapted from NachoFit** | Keep browser data and pending changes when the server reports that persistent storage is not configured. [Source](https://github.com/rnachoc/NachoFit/commit/31e1288). |
-| **Apple Health for households** | The upstream iOS Shortcut integration now supports a separate, revocable Shortcut key for each profile. The key is not a login credential. |
+| **Apple Health for households** | Use a separate, revocable Shortcut key for each profile. In household mode, imports require that profile’s key; the global key cannot write weigh-ins. See [Apple Health iOS Shortcut Sync](#apple-health-ios-shortcut-sync). |
 | **Metric and imperial units** | The goals calculator supports kilograms and centimeters or pounds and feet/inches. |
 | **Live AI progress** | Meal scans and Meal Ideas show when the app is waiting for the AI and count real response chunks when the provider streams. Timeout messages distinguish no initial output from a reply that stalled. |
 | **Docker images and diagnostics** | GitHub Actions smoke-tests the Docker image before publishing it to `ghcr.io/pyrater/opencalory`, tagged by commit and as `main`. The container also writes structured diagnostics for AI, Garmin and selected server requests to Docker logs and a rotating file. See [server diagnostics](docs/server-diagnostics.md). |
@@ -32,6 +40,9 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Latest changes (unreleased)
 
+- **Diary views:** Switch between [Timeline and Meals](#diary-views) on Home or Food Log. Both pages remember the same choice in this browser.
+- **Guided setup and privacy:** Set nutrition targets with [guided setup](#guided-setup-and-local-only-mode), or pause sync and integrations with Local-Only on a single-user install.
+- **Apple Health:** [Import weigh-ins with an iOS Shortcut](#apple-health-ios-shortcut-sync). Repeating a date updates the Apple Health entry without overwriting manual or Garmin readings.
 - **Food logging:** [Log date and Meal category](#meal-breakdown) now sit side by side at the top of Add Food, Quick Add, and Edit Food. Choose **Auto** to use your device’s local time at save, or pick a meal yourself.
 - **Food Log:** Share one food, a meal, or selected foods with a short, self-hosted link. Use the native share sheet for Messages or Mail, or copy the link. Short links expire after 30 days.
 - **Workout History:** Expand a session and choose [**Edit workout**](#edit-a-completed-workout) to correct it in place. You can also edit an individual activity from the expanded card.
@@ -42,9 +53,20 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Upstream commit tracker
 
-This tracks selective ports, not a wholesale merge. Source links use exact commit IDs; the fork links show where each change landed. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation, then add a row here.
+This tracks selective ports, not a wholesale merge. Source links pin exact commits. Fork links identify published commits; **Local, uncommitted** means the implementation has not landed on GitHub. For new ports, use `git cherry-pick -x` for an intact pick or an `Upstream-Commit: <full SHA>` trailer for an adaptation. Replace the local status with the fork commit link once published.
 
-**[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** catalog batch reviewed through [PR #7 merge `3ed56ce`](https://github.com/NathanP278/openCalory/commit/3ed56ce898def4174a88dfe41e09edccd7499e5c).
+**[NathanP278/openCalory](https://github.com/NathanP278/openCalory):** reviewed through [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a), against fork code at [`93cd74f`](https://github.com/pyrater/openCalory/commit/93cd74f15407b7e4c622078d54a1e22052f6f82a).
+
+| Source commit(s) | Fork status | What was adapted |
+| --- | --- | --- |
+| [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | **Local, uncommitted** | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
+| [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | **Local, uncommitted** | Guided nutrition setup with metric and imperial inputs. Dietary preferences are saved with the profile but are not passed to AI meal generation. |
+| [`509c29f`](https://github.com/NathanP278/openCalory/commit/509c29f1777505b929118278beaa695df69d28c1), [`e9f69f7`](https://github.com/NathanP278/openCalory/commit/e9f69f739bfedc2bfd0f9672343c7d99afa33f83), [`0e1e6f4`](https://github.com/NathanP278/openCalory/commit/0e1e6f436210365ba93d2460903f6921466eb97a) | **Local, uncommitted** | Local-Only for single-user installs. Server-enforced mode keeps the bundled catalog and session checks available and is incompatible with household mode. |
+| [`b40bea6`](https://github.com/NathanP278/openCalory/commit/b40bea6448341f6429e159b16980877d60d2cf71) | **Local, uncommitted** | Apple Health Shortcut imports and export filtering. Household writes require a profile-scoped key; manual and Garmin entries remain separate. |
+
+**Not imported in this batch:** the [fixed AI streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c), [AI dietary constraints](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [Open Food Facts search fallback](https://github.com/NathanP278/openCalory/commit/af8f19d8c440237cf4e9eba8d99839a985722dec), and the [upstream v0.3.0 version bump](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa). The fork retains its existing AI timeouts, which distinguish waiting for initial output from a stalled reply.
+
+**Published catalog ports** from [upstream PR #7](https://github.com/NathanP278/openCalory/pull/7):
 
 | Source commit | Fork commit(s) | What landed |
 | --- | --- | --- |
@@ -70,10 +92,6 @@ This tracks selective ports, not a wholesale merge. Source links use exact commi
 | [`31e1288`](https://github.com/rnachoc/NachoFit/commit/31e1288b52ef38c8164b325e7b537e851124a7af) | Keep the local diary and pending changes when server storage is not persistent. |
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FNathanP278%2FopenCalory&env=USDA_API_KEY,AI_BASE_URL,AI_API_KEY,AI_MODEL,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,SYNC_ACCESS_KEY,SHORTCUT_API_KEY&envDescription=All%20environment%20variables%20are%20optional.%20Add%20Turso%20for%20cloud%20sync%20and%20an%20OpenAI-compatible%20vision%20API%20for%20AI%20meal%20scanning.&project-name=opencalory&repository-name=opencalory)
-
-<p align="center">
-  <img src="docs/images/hero-ecosystem.png" alt="openCalory cross-device ecosystem showcase across Desktop Dashboard, Tablet Trends and Adaptive TDEE, and Mobile Dashboard" width="100%" />
-</p>
 
 ---
 
@@ -122,9 +140,27 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
   - **Multi-Provider Failover:** Works with any OpenAI-compatible API (OpenRouter, OpenAI, Gemini OpenAI-compat, Ollama, etc.) with optional fallback keys and models.
 - **Trends & Adaptive TDEE:** Weight trend smoothing, intake trends, weekly calorie bank, estimated adaptive TDEE, and weekly target check-ins.
 - **Optional Cross-Device Sync & Auth Gate:** Hybrid IndexedDB + SQLite/Turso sync with tombstone deletion tracking and an optional passphrase lock (`SYNC_ACCESS_KEY`).
-- **Apple Health iOS Shortcut Endpoint:** Optional authenticated `/api/weight/latest` endpoint to automate syncing daily weigh-ins to Apple Health via iOS Shortcuts.
+- **[Apple Health iOS Shortcut Sync](#apple-health-ios-shortcut-sync):** Import weigh-ins from Apple Health or export openCalory weigh-ins using authenticated iOS Shortcuts.
+- **[Timeline and Meals](#diary-views):** Switch between a chronological diary and grouped meals on Home and Food Log.
+- **[Guided setup and Local-Only Mode](#guided-setup-and-local-only-mode):** Set nutrition targets with the onboarding wizard, or keep a single-user browser from syncing to the server.
 - **Nutrition Data Portability:** Export/import nutrition JSON backups (`opencalory-backup.json`) and export nutrition logs to CSV. The separate strength, pantry, and meal planning data described below are not included.
 - **PWA & Theme Support:** Installable on iOS, Android, and desktop with dark, light, and system themes.
+
+### Diary Views
+
+Under **Logged Entries** on Home or Food Log, choose **Timeline** for a single list or **Meals** for Breakfast, Lunch, Dinner, Snack, and any unassigned foods. Meals shows calorie subtotals and lets you add directly to a category. To share a whole meal, open **Food Log → Meals** and use the share button next to that meal. The two pages remember the same view in this browser.
+
+Adapted from [upstream’s diary view](https://github.com/NathanP278/openCalory/commit/06934fa).
+
+### Guided Setup and Local-Only Mode
+
+On a new diary, guided setup can open after the app loads. Reopen it from **Settings → Targets → Guided nutrition setup**. Review the proposed targets before choosing **Start Tracking**. The wizard saves targets and profile details to the diary; it does not enforce dietary restrictions in AI-generated meals.
+
+On a single-user instance, **Settings → Sync & AI → Local-Only Mode** pauses this browser’s sync and integrations. To allow live food or barcode lookups separately, turn on **Allow online food & barcode search**. This setting does not erase copies already on the server. Export a backup before clearing browser storage or moving devices.
+
+To enforce the mode for an entire single-user deployment, set `LOCAL_ONLY=true` on the server. This blocks live lookups, sync, AI, and integration APIs while keeping the bundled catalog download and session checks available. Do not combine server-enforced Local-Only with household profiles; the app will not open a household diary in that configuration.
+
+Adapted from upstream’s [guided setup](https://github.com/NathanP278/openCalory/commit/e72240d) and [Local-Only mode](https://github.com/NathanP278/openCalory/commit/509c29f).
 
 ### Nutrition Report
 
@@ -206,7 +242,7 @@ The **Dashboard** and **Food Log** show the foods and calorie subtotal for each 
 
 #### Share a meal or food
 
-1. In **Food Log**, tap the share icon beside a meal heading to share the whole meal. To share one food, expand its entry and tap **Share**. For a custom selection, select the entries and tap **Share selected**.
+1. In **Food Log**, switch to **Meals** and tap the share icon beside a meal heading to share the whole meal. To share one food, expand its entry and tap **Share**. For a custom selection, select the entries and tap **Share selected**.
 2. Tap **Create link**, then **Share…** to send the short `/s/…` link through Messages, Mail, or another app in your device’s share sheet. Tap **Copy link** to paste it yourself or if native sharing is unavailable. If automatic copying is blocked, copy the URL from the **Share link** field.
 3. The recipient opens the link on the same openCalory instance and signs into their own profile if prompted. In **Review shared meal**, they check the portions and nutrition, choose a **Log date** and **Meal category**, then tap **Add to my Food Log**. Nothing is added until they confirm.
 
@@ -330,6 +366,12 @@ Open [http://localhost:3000](http://localhost:3000). By default, server sync per
 
 ### Option 2: Docker & Docker Compose (VPS / Home Server)
 
+#### Pre-built fork image (GHCR)
+
+Use `ghcr.io/pyrater/opencalory:main` for the published fork image, or pin a published commit tag for a reproducible deployment. Mount `/app/data` on persistent storage and put the service behind HTTPS if you access it from another device. The image belongs to this fork; the Vercel badge above points to upstream.
+
+#### Build locally with Docker Compose
+
 The included `Dockerfile` and `docker-compose.yml` build a lean Next.js standalone image and mount `./data` to persist your SQLite database across container restarts and updates.
 
 ```bash
@@ -395,7 +437,9 @@ All variables are **server-side only** and **optional**. Copy `.env.example` to 
 | `TURSO_DATABASE_URL` | No | `file:./opencalory.db` | libSQL/SQLite connection URL (`libsql://...` for Turso Cloud or `file:...` for local SQLite). Also accepts `DATABASE_URL`. |
 | `TURSO_AUTH_TOKEN` | No | — | Auth token for Turso Cloud. Also accepts `DATABASE_AUTH_TOKEN`. |
 | `SYNC_ACCESS_KEY` | No | — | Passphrase protecting `/api/db/sync` and `/api/ai/*`. Strongly recommended on public deployments. |
-| `SHORTCUT_API_KEY` | No | — | Bearer token enabling `GET /api/weight/latest` for Apple Health iOS Shortcut automation. |
+| `SHORTCUT_API_KEY` | No | — | Legacy single-user Apple Health Shortcut key. Household imports require a profile-scoped Shortcut key. |
+| `LOCAL_ONLY` | No | `false` | Enforce Local-Only on the server. Incompatible with household mode. |
+| `NEXT_PUBLIC_LOCAL_ONLY` | No | `false` | Build-time alternative for enforcing Local-Only; use `LOCAL_ONLY` for a prebuilt Docker image. |
 
 ---
 
@@ -420,14 +464,20 @@ For AI, sync and server failures in Docker, see [server diagnostics](docs/server
 
 ### Apple Health iOS Shortcut Sync
 
-If you set `SHORTCUT_API_KEY`, open **Settings → Apple Health iOS Shortcut** in the app for a copy-paste 5-step iOS Personal Automation guide. The endpoint:
+Open **Settings → Apple Health iOS Shortcut → Setup Guide & Endpoint Details**. In single-user mode, configure `SHORTCUT_API_KEY` on the server. In household mode, use the revocable Shortcut key for the profile whose weight you want to sync. Never put the key in the URL or share it as a login credential.
+
+**Export to Apple Health:** Use the Personal Automation guide in Settings. The endpoint:
 
 ```http
 GET /api/weight/latest?tz=America/New_York
 Authorization: Bearer <SHORTCUT_API_KEY>
 ```
 
-returns today's latest weigh-in (`id`, `date`, `weight_kg`, `weight_lb`, `recorded_at`), or `null` fields if no weigh-in was logged today.
+returns today’s most recent non-Apple-Health weigh-in, or `null` fields when there is nothing to export. Imported Apple Health samples are excluded to prevent sending them back to Apple Health.
+
+**Import from Apple Health:** In iOS Shortcuts, use **Find Health Samples** to get a Weight sample. Format the sample’s local date as `YYYY-MM-DD` and its timestamp as ISO 8601. Use **Get Contents of URL** with `POST /api/weight/import`, an `Authorization: Bearer <shortcut-key>` header, and a JSON body like `{"weight_kg": 76.5, "date": "2026-11-28", "recorded_at": "2026-11-28T08:00:00-07:00"}`. Repeating the same date updates that profile’s existing Apple Health entry; Garmin and manual weigh-ins remain separate. The row is stored on the server and appears in the diary after sync. If you use both directions, exclude samples written by your export Shortcut from the import automation to avoid re-importing your own exports.
+
+Adapted from [upstream’s Apple Health import](https://github.com/NathanP278/openCalory/commit/b40bea6).
 
 ### Built-In Food Database Catalog
 
