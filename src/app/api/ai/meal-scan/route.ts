@@ -7,27 +7,15 @@ import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
 import { MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_PHOTO_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import { withAiProgressStream } from '@/lib/ai/progress-response';
+import { readAiObjectBody } from '@/lib/ai/request-body';
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: 'Invalid JSON request body' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return NextResponse.json(
-      { error: 'Request body must be a JSON object' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
+  const parsedBody = await readAiObjectBody(request);
+  if (parsedBody.error) return parsedBody.error;
+  const { body } = parsedBody;
 
   const { imageDataUrl, contextPrompt } = body as {
     imageDataUrl?: string;

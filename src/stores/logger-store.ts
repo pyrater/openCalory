@@ -7,6 +7,7 @@ import type {
   WeightLogEntry,
 } from '@/types/nutrition';
 import type { TransitionDirection } from '@/lib/motion';
+import { getTodayIsoDate } from '@/lib/local-date';
 
 export type LogSheetType =
   | 'ai-scan'
@@ -71,13 +72,7 @@ export interface LoggerState {
   setSyncAuthLocked: (locked: boolean) => void;
 }
 
-export function getTodayIsoDate(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+export { getTodayIsoDate };
 
 export function formatHumanDate(iso: string): string {
   const parts = (iso || '').split('-').map(Number);

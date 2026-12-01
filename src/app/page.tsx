@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
+import { getTodayIsoDate } from '@/lib/local-date';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
 import { computeAdaptiveTdee } from '@/lib/nutrition/adaptive-tdee';
@@ -51,14 +52,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 function offsetIsoDate(iso: string, dayOffset: number): string {
   const [y, m, d] = iso.split('-').map(Number);

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Check, Scale, X } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
+import { getTodayIsoDate } from '@/lib/local-date';
 import {
   EASE_EXPRESSIVE,
   SPRING_SHEET,
@@ -22,13 +23,6 @@ export interface WeighInDrawerProps {
   defaultDate?: string;
   onClose: () => void;
   onSaved?: (entry: WeightLogEntry) => void;
-}
-
-function getTodayIsoDate(d: Date = new Date()): string {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
 }
 
 export function buildRecordedAtForDate(

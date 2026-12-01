@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
+import { getTodayIsoDate } from '@/lib/local-date';
 import {
   EASE_EXPRESSIVE,
   SPRING_SHEET,
@@ -25,11 +26,6 @@ const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
-}
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
 function parseIsoMonth(iso: string): { year: number; month: number } {

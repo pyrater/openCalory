@@ -11,6 +11,7 @@ import {
   logCustomRecipe,
   offsetIsoDate,
   calculateRecipeTotals,
+  computeRecipeNutrition,
 } from '@/lib/recipes/recipe-builder';
 import { MealSlotsView } from '@/components/log/meal-slots-view';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
@@ -80,6 +81,21 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
   });
 
   describe('Custom Recipe builder & logging helpers', () => {
+    test('rounds an exact half up when dividing a recipe into servings', () => {
+      const recipe = computeRecipeNutrition({
+        defaultServings: 49,
+        ingredients: [{
+          foodId: 'test:mix',
+          name: 'Batch mix',
+          amount: 100,
+          unit: 'g',
+          nutritionSnapshot: { calories: 750, protein: 73.5, carbs: 0, fat: 0, fiber: 0, micros: {} },
+        }],
+      });
+
+      expect(recipe.nutrientsPerBasis.protein).toBe(2);
+    });
+
     test('saves custom recipe with perServing basis and computes totals', async () => {
       const recipe = await saveCustomRecipe({
         name: 'Protein Oatmeal Bowl',

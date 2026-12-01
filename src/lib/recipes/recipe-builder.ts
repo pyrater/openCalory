@@ -102,7 +102,6 @@ export function calculateRecipeTotals(
     }
   }
 
-  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
   for (const k of Object.keys(micros)) {
     micros[k] = round2(micros[k]!);
   }
@@ -162,39 +161,22 @@ export function computeRecipeNutrition(
       : undefined;
   const effectiveTotalGrams = validCookedWeight ?? totalGrams;
 
-  let nutrientsPerBasis: MacroNutrients;
+  const per100gFactor = effectiveTotalGrams > 0 ? 100 / effectiveTotalGrams : 1;
+  // Keep division for servings: rounding can differ when multiplying by its reciprocal.
+  const scaleNutrient = basis === 'perServing'
+    ? (value: number) => value / defaultServings
+    : (value: number) => value * per100gFactor;
+  const nutrientsPerBasis: MacroNutrients = {
+    calories: Math.round(scaleNutrient(totals.macros.calories)),
+    protein: Math.round(scaleNutrient(totals.macros.protein)),
+    carbs: Math.round(scaleNutrient(totals.macros.carbs)),
+    fat: Math.round(scaleNutrient(totals.macros.fat)),
+    fiber: Math.round(scaleNutrient(totals.macros.fiber)),
+  };
   const micronutrientsPerBasis: Micronutrients = {};
-
-  const roundMacro = (val: number) => Math.round(val);
-  const roundMicro = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
-
-  if (basis === 'perServing') {
-    nutrientsPerBasis = {
-      calories: roundMacro(totals.macros.calories / defaultServings),
-      protein: roundMacro(totals.macros.protein / defaultServings),
-      carbs: roundMacro(totals.macros.carbs / defaultServings),
-      fat: roundMacro(totals.macros.fat / defaultServings),
-      fiber: roundMacro(totals.macros.fiber / defaultServings),
-    };
-    for (const [k, v] of Object.entries(totals.micros)) {
-      if (typeof v === 'number') {
-        micronutrientsPerBasis[k] = roundMicro(v / defaultServings);
-      }
-    }
-  } else {
-    // basis === 'per100g'
-    const scale = effectiveTotalGrams > 0 ? 100 / effectiveTotalGrams : 1;
-    nutrientsPerBasis = {
-      calories: roundMacro(totals.macros.calories * scale),
-      protein: roundMacro(totals.macros.protein * scale),
-      carbs: roundMacro(totals.macros.carbs * scale),
-      fat: roundMacro(totals.macros.fat * scale),
-      fiber: roundMacro(totals.macros.fiber * scale),
-    };
-    for (const [k, v] of Object.entries(totals.micros)) {
-      if (typeof v === 'number') {
-        micronutrientsPerBasis[k] = roundMicro(v * scale);
-      }
+  for (const [key, value] of Object.entries(totals.micros)) {
+    if (typeof value === 'number') {
+      micronutrientsPerBasis[key] = round2(scaleNutrient(value));
     }
   }
 

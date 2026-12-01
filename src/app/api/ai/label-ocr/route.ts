@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { readAiObjectBody } from '@/lib/ai/request-body';
 
 export const maxDuration = 60;
 
@@ -10,22 +11,9 @@ async function postHandler(request: Request) {
   const authError = requireSyncAuth(request);
   if (authError) return authError;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: 'Invalid JSON request body' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return NextResponse.json(
-      { error: 'Request body must be a JSON object' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
-  }
+  const parsedBody = await readAiObjectBody(request);
+  if (parsedBody.error) return parsedBody.error;
+  const { body } = parsedBody;
 
   const { imageDataUrl } = body as { imageDataUrl?: string };
 

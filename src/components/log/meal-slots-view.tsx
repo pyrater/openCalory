@@ -6,6 +6,7 @@ import { DiaryEntriesView, DiaryViewToggle, MealCategoryPill, useDiaryViewMode }
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
+import { getTodayIsoDate } from '@/lib/local-date';
 import {
   copyLogsFromDate,
   foodLogEntriesToRecipeIngredients,
@@ -51,11 +52,6 @@ function formatEntryTime(timestamp: number): string | null {
 function formatEntryAmount(amount: number): string {
   if (!Number.isFinite(amount)) return '0';
   return String(Number(amount.toFixed(1)));
-}
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function cloneEntrySnapshot(entry: FoodLogEntry): FoodLogEntry {

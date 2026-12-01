@@ -8,17 +8,10 @@ import { SharedMealLink } from '@/components/log/meal-share';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
+import { getTodayIsoDate } from '@/lib/local-date';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { runViewTransition, triggerHaptic } from '@/lib/motion';
 import { ChevronLeft, ChevronRight, Calendar, RotateCcw } from 'lucide-react';
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 function formatDisplayDate(iso: string): { label: string; isToday: boolean } {
   const d = new Date();

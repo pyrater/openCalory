@@ -28,6 +28,7 @@ import { useLoggerStore, formatHumanDate } from "@/stores/logger-store";
 import { useOptionalTheme } from "@/components/theme/theme-provider";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { db } from "@/lib/db/opencalory-db";
+import { getTodayIsoDate } from "@/lib/local-date";
 import { copyLogsFromDate, offsetIsoDate } from "@/lib/recipes/recipe-builder";
 import { searchStaples } from "@/lib/foods/staples-search";
 import {
@@ -39,14 +40,6 @@ import {
   triggerHaptic,
 } from "@/lib/motion";
 import type { FoodItem } from "@/types/nutrition";
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
 
 interface CommandAction {
   id: string;
