@@ -2,7 +2,7 @@
 
 import { profileFetch } from '@/lib/auth/profile-client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { MEAL_SCAN_STREAM, MEAL_SCAN_TEXT_START_MS, readAiProgressResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { MEAL_SCAN_STREAM, AI_HARD_CAP_MS, AI_IDLE_MS, readAiProgressResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Sparkles,
@@ -147,10 +147,10 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
     activeRequest.current = request;
     const signal = AbortSignal.any([request.signal, deadline.signal]);
     let connectionTimer: ReturnType<typeof setTimeout> | undefined;
-    const watchConnection = () => {
+    const watchConnection = (ms: number) => {
       if (signal.aborted) return;
       clearTimeout(connectionTimer);
-      connectionTimer = setTimeout(() => deadline.abort(), MEAL_SCAN_TEXT_START_MS + 15_000);
+      connectionTimer = setTimeout(() => deadline.abort(), ms);
     };
     triggerHaptic(8);
     setIsGenerating(true);
@@ -183,7 +183,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
       };
 
       signal.throwIfAborted();
-      watchConnection();
+      watchConnection(AI_HARD_CAP_MS + 15_000);
       const res = await profileFetch('/api/ai/meal-ideas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: MEAL_SCAN_STREAM },
@@ -203,7 +203,7 @@ export function AiMealIdeasDrawer({ open, date, onClose }: AiMealIdeasDrawerProp
         const label = IDEA_PROGRESS_LABELS[phase];
         setGenerationProgress(phase === 'receiving_output' && chunks
           ? `${label} ${chunks} ${chunks === 1 ? 'chunk' : 'chunks'}` : label);
-      }, watchConnection, 'meal ideas');
+      }, () => watchConnection(AI_IDLE_MS + 15_000), 'meal ideas');
       signal.throwIfAborted();
 
       if (status === 401) {

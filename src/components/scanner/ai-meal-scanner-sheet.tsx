@@ -1,7 +1,7 @@
 "use client";
 
 import { profileFetch } from '@/lib/auth/profile-client';
-import { MEAL_SCAN_STREAM, MEAL_SCAN_PHOTO_START_MS, readMealScanResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { MEAL_SCAN_STREAM, AI_HARD_CAP_MS, AI_IDLE_MS, readMealScanResult, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Camera,
@@ -58,8 +58,8 @@ const MEAL_SCAN_JPEG_QUALITY = 0.72;
 const CLIENT_SCAN_CACHE_LIMIT = 16;
 const MAX_SCAN_RETRY_ATTEMPTS = 2;
 // The server owns the AI timer; the browser only detects a dead connection.
-const CLIENT_SCAN_CONNECT_MS = MEAL_SCAN_PHOTO_START_MS + 30_000;
-const CLIENT_SCAN_SILENCE_MS = 45_000;
+const CLIENT_SCAN_CONNECT_MS = AI_HARD_CAP_MS + 30_000;
+const CLIENT_SCAN_SILENCE_MS = AI_IDLE_MS + 15_000;
 const CLIENT_RETRY_BASE_DELAY_MS = 1500;
 const CLIENT_RETRY_MAX_DELAY_MS = 8000;
 const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503, 504]);

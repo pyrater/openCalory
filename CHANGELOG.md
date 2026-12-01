@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+- All AI features now share a 240-second generation limit per request and a 55-second inactivity timeout, including the wait for the first provider update.
+
 ## v0.3.0 - 2026-12-01
 
 ### Added

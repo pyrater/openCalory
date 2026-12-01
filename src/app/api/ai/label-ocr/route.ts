@@ -5,7 +5,7 @@ import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas'
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { readAiObjectBody } from '@/lib/ai/request-body';
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function postHandler(request: Request) {
   const authError = requireSyncAuth(request);

@@ -32,7 +32,7 @@ Household profiles require a self-hosted Node.js server with persistent local SQ
 
 ### Latest changes on `main`
 
-- **v0.3.0:** [Streaming Meal Ideas and Meal Scan](#ai-meal-ideas) have a 55-second deadline shared by provider retries and fallbacks.
+- **AI responses:** [AI features](#ai-meal-ideas) allow up to 240 seconds of generation, with a 55-second timeout if the provider stops sending updates or never starts.
 - **Diary views:** Switch between [Timeline and Meals](#diary-views) on Home or Food Log. Both pages remember the same choice in this browser.
 - **Guided setup and privacy:** Set nutrition targets with [guided setup](#guided-setup-and-local-only-mode), or pause sync and integrations with Local-Only on a single-user install.
 - **Apple Health:** The [iOS Shortcut card](#apple-health-ios-shortcut-sync) can offer a signed file download or iCloud install link supplied by the server administrator. No shortcut is bundled, and profile settings are not filled in automatically.
@@ -148,7 +148,9 @@ Open **AI Meal Ideas** from the dashboard, optionally add preferences or pantry 
 
 Generating sends your remaining macro targets, request notes, and saved eating styles, ingredients to avoid, and dietary note to your configured AI provider. AI suggestions are not verified for allergy safety. Check ingredients, product labels, and cross-contact risks independently.
 
-**Adapted from [NathanP278/openCalory](https://github.com/NathanP278/openCalory):** [saved dietary preferences](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [cancel/retry fix](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa), and [streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c). Streaming Meal Ideas and Meal Scan have a 55-second maximum AI completion time, even if output is still arriving. Provider retries and buffered fallbacks share that same budget. A stalled reply can time out sooner; the 55-second deadline takes precedence over the longer first-output limits for streaming requests.
+**Adapted from [NathanP278/openCalory](https://github.com/NathanP278/openCalory):** [saved dietary preferences](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [cancel/retry fix](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa), and [streaming deadline](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c).
+
+Meal Ideas, Pantry Planner, Meal Scan, AI refinements, label OCR, and the AI connection test use a 240-second generation budget shared by retries and fallbacks. The 55-second inactivity timer starts with the request and resets on real provider output, including streamed reasoning when supported. Headers, keepalives, and whitespace alone don't reset it. A provider that buffers everything must start sending its response within 55 seconds.
 
 ### Guided Setup and Local-Only Mode
 

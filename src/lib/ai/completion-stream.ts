@@ -1,7 +1,8 @@
 // Read OpenAI-compatible SSE without exposing raw model output as UI progress.
 export async function readCompletionStream(
   body: ReadableStream<Uint8Array>,
-  onChunk: (count: number) => void
+  onChunk: (count: number) => void,
+  onActivity?: () => void,
 ): Promise<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -26,6 +27,10 @@ export async function readCompletionStream(
         if (event?.error) throw new Error('AI provider reported an error during generation');
         const choice = event?.choices?.[0];
         const delta = choice?.delta?.content;
+        const reasoning = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning;
+        if ((typeof delta === 'string' && delta.trim()) || (typeof reasoning === 'string' && reasoning.trim())) {
+          onActivity?.();
+        }
         if (typeof delta === 'string' && delta.length > 0) {
           content += delta;
           if (delta.trim()) onChunk(++chunks);

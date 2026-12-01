@@ -1,5 +1,5 @@
-import { logDiagnostic, observeApi } from '@/lib/server-diagnostics';
-import { MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import type { MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { observeApi } from '@/lib/server-diagnostics';
 import { withAiProgressStream } from '@/lib/ai/progress-response';
 import { readAiObjectBody } from '@/lib/ai/request-body';
 import { NextResponse } from 'next/server';
@@ -7,7 +7,7 @@ import {
   getServerAiConfig,
   callVisionChatCompletion,
   AiServiceError,
-  AiStreamDeadlineError,
+  AiDeadlineError,
 } from '@/lib/ai/openai-compat';
 import {
   parseAiJsonResponse,
@@ -28,6 +28,9 @@ function presetLabels(value: unknown, presets: readonly { id: string; label: str
   const selected = new Set(value.slice(0, 20));
   return presets.filter(({ id }) => selected.has(id)).map(({ label }) => label).join(', ');
 }
+
+// Allow the app deadline to respond before a managed host stops the route.
+export const maxDuration = 300;
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
@@ -124,9 +127,7 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     .filter(Boolean)
     .join('\n');
 
-  const deadline = new AbortController();
-  const signal = AbortSignal.any([request.signal, deadline.signal, ...(streamSignal ? [streamSignal] : [])]);
-  let activityTimer = setTimeout(() => deadline.abort('first_output'), MEAL_SCAN_TEXT_START_MS);
+  const signal = streamSignal ? AbortSignal.any([request.signal, streamSignal]) : request.signal;
   let lastUpdate = -Infinity;
   try {
     progress?.('waiting_for_ai');
@@ -141,14 +142,11 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
         temperature: 0.3,
         maxTokens: 3000,
         signal,
-        timeoutMs: null,
         enableCache: false,
         onOutput: progress ? event => {
           if (event.kind === 'headers') {
             progress(event.streaming ? 'provider_connected' : 'buffered_response');
           } else {
-            clearTimeout(activityTimer);
-            activityTimer = setTimeout(() => deadline.abort('idle'), MEAL_SCAN_IDLE_MS);
             if (performance.now() - lastUpdate >= 500) {
               lastUpdate = performance.now();
               progress('receiving_output', event.chunks);
@@ -158,7 +156,6 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       }
     );
 
-    clearTimeout(activityTimer);
     signal.throwIfAborted();
     progress?.('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealIdeasResponseSchema);
@@ -179,18 +176,10 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err: unknown) {
-    if (deadline.signal.aborted && !request.signal.aborted && !streamSignal?.aborted) {
-      const reason = deadline.signal.reason;
-      logDiagnostic('ai_provider', { phase: 'model_output', stage: `meal_ideas_${reason}`, outcome: 'timeout' }, true);
-      const error = reason === 'idle'
-        ? `The AI started replying but sent no new output for ${MEAL_SCAN_IDLE_MS / 1000} seconds.`
-        : `The AI sent no usable meal ideas response within ${MEAL_SCAN_TEXT_START_MS / 1000} seconds.`;
-      return NextResponse.json({ code: 'meal_ideas_timeout', reason, error }, { status: 504, headers: NO_STORE_HEADERS });
-    }
     if (err instanceof AiServiceError) {
       return NextResponse.json(
-        err instanceof AiStreamDeadlineError
-          ? { code: 'meal_ideas_timeout', reason: 'hard_cap', error: err.message }
+        err instanceof AiDeadlineError
+          ? { code: 'meal_ideas_timeout', reason: err.reason, error: err.message }
           : { error: err.message },
         { status: err.status, headers: NO_STORE_HEADERS }
       );
@@ -200,8 +189,6 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       { error: message },
       { status: 422, headers: NO_STORE_HEADERS }
     );
-  } finally {
-    clearTimeout(activityTimer);
   }
 }
 

@@ -8,7 +8,7 @@ import {
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function getHandler(request?: Request) {
   const authError = requireSyncAuth(request);
@@ -33,7 +33,7 @@ async function getHandler(request?: Request) {
     // Perform a lightweight probe (with parallel ping across fallback candidates if configured)
     const result = await callVisionChatCompletionWithMeta(
       [{ role: 'user', content: 'Respond with OK' }],
-      { timeoutMs: 45000, responseFormat: false }
+      { signal: request?.signal, responseFormat: false }
     );
 
     return NextResponse.json(

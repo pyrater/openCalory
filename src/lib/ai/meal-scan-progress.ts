@@ -1,10 +1,8 @@
 import type { AiDraftItem } from '@/stores/logger-store';
 
 export const MEAL_SCAN_STREAM = 'application/x-ndjson';
-export const MEAL_SCAN_TEXT_START_MS = 60_000;
-export const MEAL_SCAN_PHOTO_START_MS = 120_000;
-export const MEAL_SCAN_IDLE_MS = 45_000;
-export const AI_STREAM_HARD_CAP_MS = 55_000;
+export const AI_IDLE_MS = 55_000;
+export const AI_HARD_CAP_MS = 240_000;
 
 export type MealScanPhase = 'waiting_for_ai' | 'provider_connected' | 'buffered_response' | 'receiving_output' | 'preparing_review';
 

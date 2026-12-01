@@ -1,13 +1,16 @@
-import { logDiagnostic, observeApi } from '@/lib/server-diagnostics';
+import type { MealScanPhase } from '@/lib/ai/meal-scan-progress';
+import { observeApi } from '@/lib/server-diagnostics';
 import { NextResponse } from 'next/server';
-import { getServerAiConfig, callVisionChatCompletion, AiServiceError, AiStreamDeadlineError } from '@/lib/ai/openai-compat';
+import { getServerAiConfig, callVisionChatCompletion, AiServiceError, AiDeadlineError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas';
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 
-import { MEAL_SCAN_TEXT_START_MS, MEAL_SCAN_PHOTO_START_MS, MEAL_SCAN_IDLE_MS, type MealScanPhase } from '@/lib/ai/meal-scan-progress';
 import { withAiProgressStream } from '@/lib/ai/progress-response';
 import { readAiObjectBody } from '@/lib/ai/request-body';
+
+// Allow the app deadline to respond before a managed host stops the route.
+export const maxDuration = 300;
 
 async function postHandler(request: Request, progress?: (phase: MealScanPhase, chunks?: number) => void, streamSignal?: AbortSignal) {
   const authError = requireSyncAuth(request);
@@ -68,16 +71,8 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
     .filter(Boolean)
     .join('\n');
 
-  const startMs = trimmedImage ? MEAL_SCAN_PHOTO_START_MS : MEAL_SCAN_TEXT_START_MS;
-  const deadline = new AbortController();
-  let activityTimer = setTimeout(() => deadline.abort('first_output'), startMs);
-  const signal = AbortSignal.any([request.signal, deadline.signal, ...(streamSignal ? [streamSignal] : [])]);
-  const progressState: { phase: MealScanPhase } = { phase: 'waiting_for_ai' };
+  const signal = streamSignal ? AbortSignal.any([request.signal, streamSignal]) : request.signal;
   let lastUpdate = -Infinity;
-  const report = (next: MealScanPhase, chunks?: number) => {
-    progressState.phase = next;
-    progress?.(next, chunks);
-  };
   try {
     const userContent = trimmedImage
       ? [
@@ -91,7 +86,7 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
         ]
       : promptText;
 
-    report('waiting_for_ai');
+    progress?.('waiting_for_ai');
     const rawAiOutput = await callVisionChatCompletion(
       [
         {
@@ -102,19 +97,15 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       {
         temperature: 0,
         maxTokens: 3200,
-        timeoutMs: null,
         signal,
         onOutput: progress ? event => {
           if (event.kind === 'headers') {
             lastUpdate = -Infinity;
-            report(event.streaming ? 'provider_connected' : 'buffered_response');
+            progress?.(event.streaming ? 'provider_connected' : 'buffered_response');
           } else {
-            // Rearm on every content delta, even when UI updates are throttled.
-            clearTimeout(activityTimer);
-            activityTimer = setTimeout(() => deadline.abort('idle'), MEAL_SCAN_IDLE_MS);
             if (performance.now() - lastUpdate >= 500) {
               lastUpdate = performance.now();
-              report('receiving_output', event.chunks);
+              progress?.('receiving_output', event.chunks);
             }
           }
         } : undefined,
@@ -123,30 +114,17 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       }
     );
 
-    clearTimeout(activityTimer);
     signal.throwIfAborted();
-    report('preparing_review');
+    progress?.('preparing_review');
     const parsed = parseAiJsonResponse(rawAiOutput, AiMealScanResponseSchema);
     const enrichedItems = await enrichMealItemsWithStaples(parsed.items);
     signal.throwIfAborted();
     return NextResponse.json({ items: enrichedItems }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
-    if (deadline.signal.aborted && !request.signal.aborted && !streamSignal?.aborted) {
-      const { phase } = progressState;
-      const reason = deadline.signal.reason;
-      logDiagnostic('ai_provider', { phase: 'model_output', stage: `${trimmedImage ? 'photo' : 'text'}_${phase}_${reason}`, outcome: 'timeout' }, true);
-      const error = reason === 'idle'
-        ? `The AI started replying but sent no new output for ${MEAL_SCAN_IDLE_MS / 1000} seconds.`
-        : `The AI sent no usable ${trimmedImage ? 'photo' : 'meal'} response within ${startMs / 1000} seconds.`;
-      return NextResponse.json(
-        { code: 'meal_scan_timeout', reason, error },
-        { status: 504, headers: NO_STORE_HEADERS }
-      );
-    }
     if (err instanceof AiServiceError) {
       return NextResponse.json(
-        err instanceof AiStreamDeadlineError
-          ? { code: 'meal_scan_timeout', reason: 'hard_cap', error: err.message }
+        err instanceof AiDeadlineError
+          ? { code: 'meal_scan_timeout', reason: err.reason, error: err.message }
           : { error: err.message },
         { status: err.status, headers: NO_STORE_HEADERS }
       );
@@ -156,8 +134,6 @@ async function postHandler(request: Request, progress?: (phase: MealScanPhase, c
       { error: message },
       { status: 422, headers: NO_STORE_HEADERS }
     );
-  } finally {
-    clearTimeout(activityTimer);
   }
 }
 

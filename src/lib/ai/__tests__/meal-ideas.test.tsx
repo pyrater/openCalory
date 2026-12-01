@@ -140,7 +140,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   });
 
   describe('POST /api/ai/meal-ideas', () => {
-    it.each(['hard cap', 'idle'] as const)('returns a specific timeout for %s without counting keepalives as AI output', async reason => {
+    it.each(['first_output', 'idle'] as const)('returns a specific timeout for %s without counting keepalives as AI output', async reason => {
       process.env.AI_BASE_URL = 'https://ai.example.test/v1';
       process.env.AI_API_KEY = 'test-key';
       process.env.AI_MODEL = 'fixture-model';
@@ -156,7 +156,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
             start(controller) {
               init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
               if (reason === 'idle') {
-                setTimeout(() => controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')), 5_000);
+                setTimeout(() => controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n')), 50_000);
               }
             },
           }), { headers: { 'Content-Type': 'text/event-stream' } });
@@ -167,7 +167,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
         }));
         expect(response.headers.get('content-type')).toBe(MEAL_SCAN_STREAM);
         const result = readAiProgressResult(response, phase => phases.push(phase), () => {}, 'meal ideas');
-        await vi.advanceTimersByTimeAsync(reason === 'idle' ? 49_999 : 54_999);
+        await vi.advanceTimersByTimeAsync(reason === 'idle' ? 104_999 : 54_999);
         expect(providerSignal?.aborted).toBe(false);
         if (reason === 'idle') {
           expect(phases).toContain('receiving_output');
@@ -175,9 +175,14 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
           expect(phases).not.toContain('receiving_output');
         }
         await vi.advanceTimersByTimeAsync(1);
-        expect(await result).toMatchObject(reason === 'idle'
-          ? { status: 504, data: { code: 'meal_ideas_timeout', reason } }
-          : { status: 504, data: { code: 'meal_ideas_timeout', reason: 'hard_cap', error: expect.stringContaining('55 seconds') } });
+        expect(await result).toMatchObject({
+          status: 504,
+          data: {
+            code: 'meal_ideas_timeout',
+            reason,
+            error: expect.stringContaining('55 seconds'),
+          },
+        });
         expect(providerSignal?.aborted).toBe(true);
       } finally {
         vi.useRealTimers();

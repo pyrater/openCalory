@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { readCompletionStream } from './completion-stream';
-import { AI_STREAM_HARD_CAP_MS } from './meal-scan-progress';
+import { AI_HARD_CAP_MS, AI_IDLE_MS } from './meal-scan-progress';
 import { classifyUpstream, logDiagnostic, transportCode } from '@/lib/server-diagnostics';
 
 async function observedProviderFetch(url: string, init: RequestInit, phase: 'ping' | 'completion', signal?: AbortSignal) {
@@ -70,10 +70,14 @@ export class AiServiceError extends Error {
   }
 }
 
-export class AiStreamDeadlineError extends AiServiceError {
-  constructor() {
-    super(`AI streaming request exceeded its time limit of ${AI_STREAM_HARD_CAP_MS / 1000} seconds. Please retry.`, 504);
-    this.name = 'AiStreamDeadlineError';
+export class AiDeadlineError extends AiServiceError {
+  constructor(public readonly reason: 'hard_cap' | 'first_output' | 'idle') {
+    super(reason === 'hard_cap'
+      ? `AI request exceeded its time limit of ${AI_HARD_CAP_MS / 1000} seconds. Please retry.`
+      : reason === 'idle'
+        ? `The AI started replying but sent no new output for ${AI_IDLE_MS / 1000} seconds.`
+        : `The AI sent no usable output within ${AI_IDLE_MS / 1000} seconds.`, 504);
+    this.name = 'AiDeadlineError';
   }
 }
 
@@ -193,8 +197,6 @@ export function getServerAiConfig(): ServerAiConfig {
 }
 
 export interface CallVisionOptions {
-  /** Null lets the caller's abort signal own the deadline. */
-  timeoutMs?: number | null;
   pingTimeoutMs?: number;
   skipPing?: boolean;
   responseFormat?: boolean;
@@ -204,6 +206,8 @@ export interface CallVisionOptions {
   signal?: AbortSignal;
   onOutput?: (event: { kind: 'headers'; streaming: boolean } | { kind: 'chunk'; chunks: number }) => void;
 }
+
+type CompletionOptions = CallVisionOptions & { signal: AbortSignal; onActivity: () => void };
 
 export interface VisionCompletionResult {
   content: string;
@@ -473,10 +477,9 @@ async function executeCandidateCompletion(
   candidate: AiCandidate,
   config: ServerAiConfig,
   messages: unknown[],
-  options?: CallVisionOptions,
+  options: CompletionOptions,
   allowTransientRetry: boolean = config.candidates.length === 1
 ): Promise<string> {
-  const timeoutMs = options?.timeoutMs ?? 45000;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${candidate.apiKey}`,
@@ -506,13 +509,11 @@ async function executeCandidateCompletion(
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-      signal: options?.timeoutMs === null && options.signal
-        ? options.signal
-        : buildAbortSignal(timeoutMs, options?.signal),
+      signal: options.signal,
     }, 'completion', options?.signal);
   };
 
-  let requestStreaming = Boolean(options?.onOutput);
+  let requestStreaming = true;
   const fetchWithRetry = async (useJsonFormat: boolean): Promise<Response> => {
     let attempt = 0;
     while (true) {
@@ -593,7 +594,7 @@ async function executeCandidateCompletion(
 
   options?.signal?.throwIfAborted();
   const onOutput = options?.onOutput;
-  const isStreaming = Boolean(onOutput && res.body && res.headers?.get('content-type')?.toLowerCase().startsWith('text/event-stream'));
+  const isStreaming = Boolean(res.body && res.headers?.get('content-type')?.toLowerCase().startsWith('text/event-stream'));
   const reportBodyError = (error: unknown): never => {
     const code = transportCode(error);
     const outcome = options?.signal?.aborted ? 'cancelled' : code === 'timeout' || code.endsWith('_TIMEOUT') ? 'timeout' : 'invalid_response';
@@ -601,12 +602,13 @@ async function executeCandidateCompletion(
     throw error;
   };
   onOutput?.({ kind: 'headers', streaming: isStreaming });
-  const content = isStreaming && res.body && onOutput
+  const content = isStreaming && res.body
     ? await readCompletionStream(res.body, chunks => {
-        options?.signal?.throwIfAborted();
-        onOutput({ kind: 'chunk', chunks });
-      }).catch(reportBodyError)
-    : (await res.json().catch(reportBodyError))?.choices?.[0]?.message?.content;
+        onOutput?.({ kind: 'chunk', chunks });
+      }, options.onActivity).catch(reportBodyError)
+    : (await readBufferedCompletion(res, options.onActivity).catch(reportBodyError))?.choices?.[0]?.message?.content;
+
+  options.signal.throwIfAborted();
 
   let textResult: string | null = null;
   if (typeof content === 'string') {
@@ -625,6 +627,18 @@ async function executeCandidateCompletion(
   throw new AiServiceError('AI returned empty message content', 502);
 }
 
+function readBufferedCompletion(response: Response, onActivity: () => void) {
+  if (!response.body) return response.json();
+  // Buffered providers may still send JSON incrementally. Count body bytes, not response headers.
+  const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      if (chunk.some(byte => byte > 32)) onActivity();
+      controller.enqueue(chunk);
+    },
+  }));
+  return new Response(body).json();
+}
+
 /**
  * Calls an OpenAI-compatible vision/chat completion endpoint and returns both text and metadata.
  * When multiple (API key, model) candidates are configured, runs a fast parallel ping first
@@ -634,31 +648,39 @@ export async function callVisionChatCompletionWithMeta(
   messages: unknown[],
   options?: CallVisionOptions
 ): Promise<VisionCompletionResult> {
-  if (!options?.onOutput) return runVisionCompletion(messages, options);
-
-  // Keep one budget through provider selection, retries, and buffered fallback.
+  // Both clocks span provider selection, retries, and buffered fallback.
   const deadline = new AbortController();
-  const signal = options.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const hardCap = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const error = new AiStreamDeadlineError();
-      logDiagnostic('ai_provider', { phase: 'model_output', stage: 'stream_hard_cap', outcome: 'timeout' }, true);
-      reject(error);
-      deadline.abort(error);
-    }, AI_STREAM_HARD_CAP_MS);
+  const signal = options?.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal;
+  signal.throwIfAborted();
+  let notifyAbort: () => void = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    notifyAbort = () => reject(deadline.signal.aborted ? deadline.signal.reason : new AiServiceError('AI completion request aborted', 499));
+    signal.addEventListener('abort', notifyAbort, { once: true });
   });
+  const expire = (reason: AiDeadlineError['reason']) => {
+    logDiagnostic('ai_provider', { phase: 'model_output', stage: reason, outcome: 'timeout' }, true);
+    deadline.abort(new AiDeadlineError(reason));
+  };
+  const hardTimer = setTimeout(() => expire('hard_cap'), AI_HARD_CAP_MS);
+  let idleTimer = setTimeout(() => expire('first_output'), AI_IDLE_MS);
+  const onActivity = () => {
+    signal.throwIfAborted();
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => expire('idle'), AI_IDLE_MS);
+  };
 
   try {
-    return await Promise.race([runVisionCompletion(messages, { ...options, signal }), hardCap]);
+    return await Promise.race([runVisionCompletion(messages, { ...options, signal, onActivity }), aborted]);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(hardTimer);
+    clearTimeout(idleTimer);
+    signal.removeEventListener('abort', notifyAbort);
   }
 }
 
 async function runVisionCompletion(
   messages: unknown[],
-  options?: CallVisionOptions
+  options: CompletionOptions
 ): Promise<VisionCompletionResult> {
   const config = getServerAiConfig();
   if (!config.isConfigured) {

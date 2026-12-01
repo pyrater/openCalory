@@ -1,5 +1,5 @@
 import type { AiMealIdea } from '@/lib/ai/schemas';
-import { MEAL_SCAN_STREAM, readAiProgressResult } from '@/lib/ai/meal-scan-progress';
+import { AI_HARD_CAP_MS, AI_IDLE_MS, MEAL_SCAN_STREAM, readAiProgressResult } from '@/lib/ai/meal-scan-progress';
 import { getBoundProfileStorageId, isProfileDocumentLocked, profileFetch } from '@/lib/auth/profile-client';
 import { db } from '@/lib/db/opencalory-db';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
@@ -49,9 +49,9 @@ export async function requestPlanDay(date: string, slots: MealSlot[], state: Pan
     `Saved recipe names for inspiration: ${recipes.map(r => r.name).join(', ') || 'none'}.`,
   ].join('\n');
   const connection = new AbortController();
-  let timeout: ReturnType<typeof setTimeout>;
-  const watch = () => { clearTimeout(timeout); timeout = setTimeout(() => connection.abort(), 80_000); };
-  watch();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const watch = (ms: number) => { clearTimeout(timeout); timeout = setTimeout(() => connection.abort(), ms); };
+  watch(AI_HARD_CAP_MS + 15_000);
   try {
     const response = await profileFetch('/api/ai/meal-ideas', {
       method: 'POST', signal: AbortSignal.any([signal, connection.signal]),
@@ -65,7 +65,7 @@ export async function requestPlanDay(date: string, slots: MealSlot[], state: Pan
       if (phase === 'receiving_output') onProgress(`Receiving AI response${chunks ? ` · ${chunks} chunks` : ''}`);
       else if (phase === 'preparing_review') onProgress('Preparing meals…');
       else if (phase !== 'waiting_for_ai') onProgress('AI connected · waiting for output…');
-    }, watch, 'meal plan');
+    }, () => watch(AI_IDLE_MS + 15_000), 'meal plan');
     signal.throwIfAborted();
     if (status < 200 || status >= 300) throw new Error(data.error || `Meal planning failed (${status}).`);
     return slots.map(slot => {
@@ -73,5 +73,5 @@ export async function requestPlanDay(date: string, slots: MealSlot[], state: Pan
       if (!idea) throw new Error(`Missing ${slot}; please retry.`);
       return { date, slot, idea };
     });
-  } finally { clearTimeout(timeout!); }
+  } finally { clearTimeout(timeout); }
 }

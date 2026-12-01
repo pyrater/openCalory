@@ -409,11 +409,7 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
       const body = JSON.parse(init.body);
       if (body.response_format) {
         // Provider rejects response_format
-        return {
-          ok: false,
-          status: 400,
-          text: async () => 'Provider error: response_format is not supported',
-        };
+        return new Response('Provider error: response_format is not supported', { status: 400 });
       }
       return {
         ok: true,
@@ -488,11 +484,7 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
       fetchCount++;
       const body = JSON.parse(init.body);
       if (body.response_format) {
-        return {
-          ok: false,
-          status: 400,
-          text: async () => 'response_format json_object is not supported',
-        };
+        return new Response('response_format json_object is not supported', { status: 400 });
       }
       return {
         ok: true,
@@ -874,21 +866,24 @@ describe('Task 9: Route Handlers', () => {
             return;
           }
           const result = response.text().then(text => text.trim().split('\n').map(line => JSON.parse(line)));
-          await vi.advanceTimersByTimeAsync(scenario === 'idle' ? 5_000 : 30_000);
+          await vi.advanceTimersByTimeAsync(scenario === 'long-active' ? 45_000 : 25_000);
           expect(upstreamSignal?.aborted).toBe(false);
           if (scenario === 'first-output') {
             send('  ');
-            await vi.advanceTimersByTimeAsync(24_999);
+            await vi.advanceTimersByTimeAsync(29_999);
             expect(upstreamSignal?.aborted).toBe(false);
             await vi.advanceTimersByTimeAsync(1);
-            expect((await result).at(-1)).toMatchObject({ status: 504, data: { code: 'meal_scan_timeout', reason: 'hard_cap' } });
+            expect((await result).at(-1)).toMatchObject({ status: 504, data: { code: 'meal_scan_timeout', reason: 'first_output' } });
             return;
           }
           send('{"items":[{"name":"Pizza slice');
           if (scenario === 'long-active') {
-            await vi.advanceTimersByTimeAsync(20_000);
-            send(' x');
-            await vi.advanceTimersByTimeAsync(4_999);
+            for (let i = 0; i < 4; i++) {
+              await vi.advanceTimersByTimeAsync(45_000);
+              expect(upstreamSignal?.aborted).toBe(false);
+              send(' x');
+            }
+            await vi.advanceTimersByTimeAsync(14_999);
             expect(upstreamSignal?.aborted).toBe(false);
             await vi.advanceTimersByTimeAsync(1);
           } else if (scenario === 'complete') {
@@ -899,7 +894,9 @@ describe('Task 9: Route Handlers', () => {
           } else {
             await vi.advanceTimersByTimeAsync(40_000);
             send('  '); // Whitespace isn't progress and must not reset the idle timer.
-            await vi.advanceTimersByTimeAsync(5_000);
+            await vi.advanceTimersByTimeAsync(14_999);
+            expect(upstreamSignal?.aborted).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
           }
           const events = await result;
           expect(events).toContainEqual({ heartbeat: true });
