@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/foods/manifest": process.env.DOCKER_BUILD === "1" ? [catalogManifest] : catalogFiles,
     "/api/foods/catalog": catalogFiles,
-    "/api/foods/search": catalogFiles,
+    "/api/foods/search": [...catalogFiles, "./public/wasm/fts-ranker.wasm"],
     "/api/foods/barcode/**": catalogFiles,
   },
   turbopack: {

@@ -1,5 +1,5 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-const CACHE_NAME = 'opencalory-v6';
+const CACHE_NAME = 'opencalory-v7';
 
 const PRECACHE_ASSETS = [
 
@@ -8,6 +8,7 @@ const PRECACHE_ASSETS = [
   '/icons/icon-512.png',
   '/data/catalog-manifest.json',
   '/wasm/sqlite3.wasm',
+  '/wasm/fts-ranker.wasm',
   '/wasm/catalog-worker.js',
 ];
 
@@ -77,7 +78,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname === '/wasm/sqlite3.wasm' || url.pathname === '/wasm/catalog-worker.js') {
+  if (url.pathname === '/wasm/sqlite3.wasm' || url.pathname === '/wasm/fts-ranker.wasm' || url.pathname === '/wasm/catalog-worker.js') {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cachedResponse = await cache.match(event.request);

@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.3.1
+
+### Added
+- Adapted upstream’s Rust/WebAssembly food-search ranker for server and offline catalog searches. Searches with non-ASCII ranking inputs stay on TypeScript to preserve multilingual result order; TypeScript also handles unavailable WASM.
+- The service worker caches the ranker for offline use without caching authenticated pages or the catalog archive.
 
 ### Changed
 - All AI features now share a 240-second generation limit per request and a 55-second inactivity timeout, including the wait for the first provider update.

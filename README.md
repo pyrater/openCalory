@@ -55,6 +55,7 @@ This tracks selective ports, not a wholesale merge. Source links pin exact commi
 | [`404b370`](https://github.com/NathanP278/openCalory/commit/404b3703e1f5dd0b114783f19287950575233387), [`65b142c`](https://github.com/NathanP278/openCalory/commit/65b142ce12e98f4b997c9539cc08b9c2d6f883aa) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: saved dietary preferences and immediate retry after closing the drawer. |
 | [`4cdd318`](https://github.com/NathanP278/openCalory/commit/4cdd318e4d010ced1f66de4d86c15cf78cb91f3c) | [AI Meal Ideas](#ai-meal-ideas) | Adapted: shared 55-second streaming deadline, more precise provider fallback matching, and single-read gateway errors. |
 | [`2b895a9`](https://github.com/NathanP278/openCalory/commit/2b895a98ec4fcfd14fbfcfdde3fa403471c919fa) | [Changelog](CHANGELOG.md) | Adopted the v0.3.0 package version; retained fork-specific documentation. |
+| [`1dd861d`](https://github.com/NathanP278/openCalory/commit/1dd861d7061019e21036d3d875b3fc5f7c1bfeb6), [`70f12dd`](https://github.com/NathanP278/openCalory/commit/70f12ddc872cfdbb9a865b9bb497c46c45496194), [`ec7d4c7`](https://github.com/NathanP278/openCalory/commit/ec7d4c79384eb50123c565efd34f4c9369d6393b), [`2225e74`](https://github.com/NathanP278/openCalory/commit/2225e745bcf110291b4281f8ec1f1d48a9b5552c), [`f128e24`](https://github.com/NathanP278/openCalory/commit/f128e24f6203bd356e6bc3b204be3249d4c02f50) | [Changelog](CHANGELOG.md#v031) | Adapted: Rust-WASM ranking, offline cache and build packaging, contributor docs, and v0.3.1. Kept fork cache privacy and AI timeouts. |
 | [`59ce0ea`](https://github.com/NathanP278/openCalory/commit/59ce0ea1428854a5b4193aee7ff79d443e6d60d6) | [Recipe search](src/lib/foods/search-history.ts) | Adapted: keep accented words intact and treat curly apostrophes as punctuation in custom recipe searches. |
 | [`06934fa`](https://github.com/NathanP278/openCalory/commit/06934fa94ce21fc191d3128e871670f6afcdfec1) | [`cda018a`][upstream-port] | Shared Timeline / Meals preference on Home and Food Log. The fork already used local-time meal defaults and retains meal sharing and multi-select. |
 | [`e72240d`](https://github.com/NathanP278/openCalory/commit/e72240df47eb9e62ce2ec87c212efe80ccb0eade), [`2dbdb7d`](https://github.com/NathanP278/openCalory/commit/2dbdb7d6cc8aaf8439af53124877d99840ea869d) | [`cda018a`][upstream-port] | Guided nutrition setup with metric and imperial inputs; dietary preferences are saved with the profile. |
@@ -117,7 +118,7 @@ Built mobile-first for effortless one-handed logging throughout the day, expandi
 
 - **Adherence-Neutral Dashboard:** Daily calorie progress arc (`Consumed` / `Remaining` toggle), protein/carbs/fat/fiber bars, 7-day stacked macro pace, 30-day logging heatmap, and micronutrient breakdown with top-contributor drill-down. Surplus intake is displayed calmly without punitive red alarms.
 - **Fast Multi-Source Food Logging (130,362 Verified & Branded Foods Built-In):**
-  - **Built-In Unified SQLite FTS5 Catalog (Offline-First):** Ships directly inside the repo with **130,362 deeply deduplicated foods** compiled from USDA Foundation, SR Legacy, FNDDS & Branded (25k slice), Health Canada's Canadian Nutrient File (CNF), 24-country region-balanced Open Food Facts branded products (SEA, East Asia, Europe, Oceania, Canada, India, LatAm, US), and curated international cuisine & restaurant chain packs—compressed into a **20.17 MiB** bundle (`public/data/food-catalog.db.gz`) with zero-loss barcode aliasing (`food_barcode_aliases`) that deploys straight to Vercel and runs on-device via SQLite-WASM in an OPFS Web Worker for **sub-10ms** offline full-text search, natural household serving units, typo tolerance, multilingual aliases, and barcode lookup (with automatic server fallback when OPFS is unavailable).
+  - **Built-In SQLite FTS5 Catalog (Offline-First):** The bundled **130,362-food catalog** supports offline full-text search, household serving sizes, typo tolerance, multilingual aliases, and barcode lookup. When the browser can't use its local catalog, search falls back to the server while online. The **Rust/WebAssembly ranker**, adapted from [upstream OpenCalory](https://github.com/NathanP278/openCalory/commit/1dd861d7061019e21036d3d875b3fc5f7c1bfeb6), runs in both browser and server search. Both use the existing TypeScript scorer when ranking inputs contain non-ASCII text or the WASM ranker is unavailable, preserving multilingual result order.
   - **Live External Search & Opt-In Commercial Providers:** Smart fallback + on-demand **Search online** via stateless server proxies for **USDA FoodData Central** and **Open Food Facts**, plus strictly opt-in live-only providers (**FatSecret**, **Edamam**, **Nutritionix**) when you supply your own API keys in `.env.local`.
   - **In-App CSV/JSON Food Importer:** Bring your own food tables or restaurant menus—upload custom `.csv` or `.json` files directly in **Settings → Food Database Catalog** for instant schema validation and local indexing.
   - **Camera Barcode Scanner:** Scan packaged barcodes directly in the browser (`html5-qrcode`) and add custom barcode products when missing.
@@ -261,7 +262,7 @@ Browser (PWA)
  │    ├── foodLogs, foodsCache, customRecipes, userGoals
  │    ├── weightLogs, pinnedFoods, tombstones
  │    └── Central Sync Middleware (pushes mutations & merges on startup)
- └── OPFS SQLite-WASM Web Worker (`food-catalog.db.gz` — 130,362 verified foods, <10ms FTS5)
+ └── OPFS SQLite-WASM Web Worker (`food-catalog.db.gz` — 130,362 verified foods + Rust-WASM FTS5 ranker)
          │
          ▼  (Optional / Live API calls)
 Next.js Server (Route Handlers)
@@ -321,10 +322,16 @@ src/
 public/
 ├── data/                         # Bundled unified SQLite FTS5 catalog (`food-catalog.db.gz`, manifest)
 ├── icons/                        # PWA app icons
-└── sw.js                         # Service worker for offline PWA support
+├── wasm/                         # SQLite-WASM (`sqlite3.wasm`), Rust-WASM ranker (`fts-ranker.wasm`), prebundled worker
+└── sw.js                         # Service worker (`opencalory-v7`) for offline PWA support
 scripts/
 ├── build-food-catalog.ts         # Multi-source compiler for the unified SQLite FTS5 catalog
+├── build-fts-ranker-wasm.mjs     # Builds `tools/fts-ranker` to `public/wasm/fts-ranker.wasm`
+├── bundle-catalog-worker.mjs     # Prebundles the OPFS catalog Web Worker with esbuild
 └── catalog-adapters/             # Upstream dataset adapters (USDA, MenuStat, OFF, national tables, curated)
+tools/
+├── catalog-dedup/                # Native Rust multi-threaded food catalog auditor & deep deduplicator
+└── fts-ranker/                   # Rust-to-WASM FTS5 candidate scorer & fuzzy typo ranker (`wasm32-unknown-unknown`)
 ```
 
 ---
@@ -500,11 +507,12 @@ You can also import your own `.csv` or `.json` nutrition tables directly in the 
 ## Development & Testing
 
 ```bash
-npm run dev         # Start Next.js dev server (Turbopack)
-npm test            # Run all Vitest unit & component tests
-npm run test:watch  # Run Vitest in interactive watch mode
-npm run lint        # Run ESLint
-npm run build       # Build for production
+npm run dev            # Start Next.js dev server (Turbopack)
+npm test               # Run all Vitest unit & component tests
+npm run test:watch     # Run Vitest in interactive watch mode
+npm run lint           # Run ESLint
+npm run build          # Build for production (bundles worker & verifies WASM assets)
+npm run rust:fts-ranker # Rebuild public/wasm/fts-ranker.wasm from tools/fts-ranker (requires Rust + wasm32-unknown-unknown)
 ```
 
 ---

@@ -62,21 +62,22 @@ describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
   });
 
   describe('public/sw.js Service Worker file', () => {
-    it('implements required offline caching strategies and precache list (v5 with /wasm/sqlite3.wasm & network-only 21MB catalog archive)', () => {
+    it('precaches the SQLite and ranker WASM assets and keeps the catalog archive network-only', () => {
       const swPath = path.resolve(process.cwd(), 'public/sw.js');
       expect(fs.existsSync(swPath)).toBe(true);
       const sw = fs.readFileSync(swPath, 'utf-8');
 
       // Version bump
-      expect(sw).toContain("CACHE_NAME = 'opencalory-v6'");
+      expect(sw).toContain("CACHE_NAME = 'opencalory-v7'");
 
-      // Precache assets: includes /wasm/sqlite3.wasm, excludes 21MB /data/food-catalog.db.gz (persisted in OPFS)
+      // Precache assets: includes /wasm/sqlite3.wasm and /wasm/fts-ranker.wasm, excludes 21MB /data/food-catalog.db.gz (persisted in OPFS)
       const precacheMatch = sw.match(/const\s+PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\]/);
       expect(precacheMatch).not.toBeNull();
       const precacheBlock = precacheMatch![1];
       expect(precacheBlock).not.toContain("'/trends'");
       expect(precacheBlock).toContain("'/data/catalog-manifest.json'");
       expect(precacheBlock).toContain("'/wasm/sqlite3.wasm'");
+      expect(precacheBlock).toContain("'/wasm/fts-ranker.wasm'");
       expect(precacheBlock).not.toContain("'/data/food-catalog.db.gz'");
       expect(precacheBlock).toContain("'/icons/icon-192.png'");
       expect(precacheBlock).toContain("'/icons/icon-512.png'");
